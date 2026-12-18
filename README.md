@@ -113,7 +113,8 @@ API Key 以明文保存在浏览器扩展存储里，安全性取决于你的操
 ## 项目结构
 
 ```
-manifest.json          扩展清单（MV3）
+manifest.json          扩展清单（MV3，default_locale = zh_CN）
+_locales/zh_CN/          界面语言消息（名称与描述）
 newtab.html / .js      新标签页与搜索框逻辑
 engines.js             搜索引擎 / 分类 / 联想配置表
 voice.js               语音识别供应商配置表
