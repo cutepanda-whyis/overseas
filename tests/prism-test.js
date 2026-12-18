@@ -2180,6 +2180,7 @@ t('安全加固：书签协议、后台 sender、DNR 作用域与 Edge ID', func
   ok(/var deepProblem = deepKeyProblem\(deep\);\s*if \(deepProblem\)[\s\S]{0,600}chrome\.storage\.local\.set\(/.test(O),
     '抓取 Key 校验发生在写入前');
   ok(/ID_RE\.test\(attr\)/.test(E) && /!ID_RE\.test\(id\)/.test(E), 'Edge 回退与点击捕获都校验 ID');
+  ok(E.indexOf('已绕过') < 0 && E.indexOf('通过Overseas取得支持') > 0, '不兼容标注改为「通过Overseas取得支持」');
 });
 
 t('翻译接口：DNR 只移自身发往 index-translate 的 Origin，报错不提「风控」', function () {
