@@ -1,0 +1,1390 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>新标签页</title>
+<link rel="icon" type="image/png" sizes="32x32" href="icons/prism-32.png">
+<link rel="stylesheet" href="ui-tokens.css">
+<style>
+  :root {
+    color-scheme: light;
+
+    /* Windows 11 / WinUI 3 字体与类型阶梯 */
+    --font-ui: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI",
+               "Microsoft YaHei UI", "Noto Sans CJK SC", "Source Han Sans SC",
+               "PingFang SC", "Microsoft YaHei", sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI",
+                    "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif;
+
+    /* Mica 基面 + 实体内容层 */
+    --bg: #f4f6f9;
+    --bg-tint: rgba(0, 120, 212, 0.07);
+    --surface: #ffffff;
+    --surface-subtle: #f5f7fa;
+    --surface-muted: #edf1f6;
+
+    /* 文本三级 */
+    --text: #1b1b1b;
+    --text-2: #4c4c4c;
+    --text-3: #717171;
+
+    /* WinUI 强调色：克制使用（Windows 11 默认系统强调色） */
+    --accent: #0078d4;
+    --accent-hover: #005fb8;
+    --accent-soft: rgba(0, 120, 212, 0.10);
+    --accent-soft-2: rgba(0, 120, 212, 0.18);
+    --on-accent: #ffffff;
+
+    /* 描边与提升：卡片 8 / 浮出 32 / 对话框 128 */
+    --stroke: rgba(0, 0, 0, 0.08);
+    --stroke-strong: rgba(0, 0, 0, 0.15);
+    --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.06), 0 0 1px rgba(0, 0, 0, 0.05);
+    --shadow-flyout: 0 6px 20px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.08);
+    --shadow-dialog: 0 18px 52px rgba(0, 0, 0, 0.22);
+
+    --radius-control: 4px;
+    --radius-card: 8px;
+    --radius-flyout: 8px;
+
+    --tile-bg: #eef2f7;
+    --tile-hover: rgba(0, 120, 212, 0.08);
+    --tile-text: #2b2b2b;
+    --tile-link: #0078d4;
+    --danger: #c42b1c;
+
+    /* Prism 标识（三层圆角方形）：外方对角渐变 / 中层 / 内核 */
+    --prism-mk-1: #26418F;
+    --prism-mk-2: #3B5BB8;
+    --prism-mk-3: #6E8DE8;
+    --prism-mk-mid: #9BB2EC;
+    --prism-mk-core: #DCE5FC;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #202020;
+      --bg-tint: rgba(96, 205, 255, 0.05);
+      --surface: #2b2b2b;
+      --surface-subtle: #323232;
+      --surface-muted: #383838;
+
+      --text: #f5f5f5;
+      --text-2: #d6d6d6;
+      --text-3: #a8a8a8;
+
+      --accent: #60cdff;
+      --accent-hover: #8edcff;
+      --accent-soft: rgba(96, 205, 255, 0.12);
+      --accent-soft-2: rgba(96, 205, 255, 0.20);
+      --on-accent: #0b1a22;
+
+      --stroke: rgba(255, 255, 255, 0.08);
+      --stroke-strong: rgba(255, 255, 255, 0.15);
+      --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.30), 0 0 1px rgba(0, 0, 0, 0.34);
+      --shadow-flyout: 0 8px 24px rgba(0, 0, 0, 0.42), 0 1px 2px rgba(0, 0, 0, 0.40);
+      --shadow-dialog: 0 20px 60px rgba(0, 0, 0, 0.55);
+
+      --tile-bg: #343434;
+      --tile-hover: rgba(255, 255, 255, 0.08);
+      --tile-text: #f3f3f3;
+      --tile-link: #9cd2ff;
+      --danger: #ff6b5e;
+
+      /* 暗色下标识整体提亮、内核转深靛蓝，保持三层可辨 */
+      --prism-mk-1: #3E5FBE;
+      --prism-mk-2: #5B7BD8;
+      --prism-mk-3: #7D96DA;
+      --prism-mk-mid: #A6BCEE;
+      --prism-mk-core: #3B4470;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  html, body { height: 100%; margin: 0; }
+
+  body {
+    position: relative;
+    min-height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow-x: hidden;
+  }
+
+  /* Mica：不透明的桌面色淡染 + 极弱噪声，不再做整页蓝紫渐变 */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    pointer-events: none;
+    background:
+      linear-gradient(145deg, var(--bg-tint), transparent 48%),
+      radial-gradient(90% 70% at 50% -30%, rgba(255, 255, 255, 0.75), transparent 70%),
+      var(--bg);
+  }
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    opacity: .18;
+    background-image: repeating-linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.05) 0,
+      rgba(255, 255, 255, 0.05) 1px,
+      transparent 1px,
+      transparent 6px
+    );
+  }
+  @media (prefers-color-scheme: dark) {
+    body::before {
+      background:
+        linear-gradient(145deg, var(--bg-tint), transparent 52%),
+        radial-gradient(90% 70% at 50% -30%, rgba(255, 255, 255, 0.035), transparent 70%),
+        var(--bg);
+    }
+    body::after { opacity: .10; }
+  }
+
+  ::selection { background: var(--accent-soft-2); color: var(--text); }
+
+  /* 搜索区仍固定在视口正中 */
+  .box {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(780px, 92vw);
+  }
+
+  .hero-logo {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + clamp(24px, 4.5vmin, 39px));
+    transform: translateX(-50%);
+    display: block;
+    width: clamp(48px, 10vmin, 80px);
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .hero-logo img,
+  .hero-logo svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.10));
+  }
+  /* 标识三层取 :root 的 --prism-mk-*，随亮/暗主题切换 */
+  .hero-logo .prism-mk-s1 { stop-color: var(--prism-mk-1); }
+  .hero-logo .prism-mk-s2 { stop-color: var(--prism-mk-2); }
+  .hero-logo .prism-mk-s3 { stop-color: var(--prism-mk-3); }
+  .hero-logo .prism-mk-mid { fill: var(--prism-mk-mid); }
+  .hero-logo .prism-mk-core { fill: var(--prism-mk-core); }
+  .hero-logo:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+  /* 类别栏在左，多语言搜索开关与搜索框右边缘对齐 */
+  .search-tools {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: clamp(6px, 1.2vw, 12px);
+    width: 100%;
+    margin: 0 0 12px;
+  }
+
+  /* 类别条：左右箭头作为内部两段，用竖线与分类分隔 */
+  .cat-bar {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    min-width: 0;
+    height: 40px;
+    padding: 4px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--stroke);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .cat-bar .categories { flex: 1 1 auto; height: 30px; }
+  .cat-scroll {
+    position: relative;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+  }
+  .cat-scroll:first-child { margin-right: 4px; }
+  .cat-scroll:last-child { margin-left: 4px; }
+  /* 竖线不跟随按钮圆角，保持一条直的分隔线 */
+  .cat-scroll:first-child::after,
+  .cat-scroll:last-child::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--stroke);
+    pointer-events: none;
+  }
+  .cat-scroll:first-child::after { right: -2px; }
+  .cat-scroll:last-child::after { left: -2px; }
+  .cat-scroll[hidden] { display: none; }
+  .cat-scroll:hover { background: var(--surface-muted); color: var(--text); }
+  .cat-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .cat-scroll svg {
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* WinUI Segmented / NavigationView 风格的分类切换 */
+  .categories {
+    display: flex;
+    flex: 1 1 auto;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 2px;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .categories::-webkit-scrollbar { display: none; }
+  .cat {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    /* 元宝有八个分类，间距收窄才放得下 */
+    gap: 5px;
+    height: 30px;
+    padding: 0 8px;
+    appearance: none;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-2);
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 400;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background .14s ease, color .14s ease, box-shadow .14s ease;
+  }
+  .cat svg {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .cat:hover { background: var(--surface-muted); color: var(--text); }
+  .cat:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .cat.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+    box-shadow: inset 0 0 0 1px var(--accent-soft-2);
+  }
+  /* 多语言搜索：开关与国旗按钮同处一个 WinUI 容器；关闭时按钮折叠，开启时向右展开 */
+  .lang-tools {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    height: 40px;
+    margin-left: auto;
+    padding: 4px;
+    border: 1px solid var(--stroke);
+    border-radius: 8px;
+    background: var(--surface-subtle);
+  }
+  .lang-switch {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 30px;
+    margin: 0;
+    padding: 0 8px;
+    appearance: none;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-2);
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 20px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background .14s ease, color .14s ease;
+  }
+  .lang-switch svg {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .lang-switch:hover { background: var(--surface-muted); color: var(--text); }
+  .lang-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .lang-switch .switch-track {
+    position: relative;
+    flex: none;
+    width: 26px;
+    height: 15px;
+    border: 1px solid var(--stroke-strong);
+    border-radius: 9px;
+    background: var(--surface-muted);
+    transition: background .14s ease, border-color .14s ease;
+  }
+  .lang-switch .switch-thumb {
+    position: absolute;
+    left: 1px;
+    top: 1px;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--text-3);
+    transition: transform .14s ease, background .14s ease;
+  }
+  .lang-switch[aria-checked="true"] {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .lang-switch[aria-checked="true"] .switch-track {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .lang-switch[aria-checked="true"] .switch-thumb {
+    transform: translateX(11px);
+    background: #fff;
+  }
+  .lang-switch:disabled { opacity: .4; cursor: not-allowed; }
+  .lang-switch:disabled:hover { background: transparent; color: var(--text-2); }
+
+  /* 可选文字：放不下就整段隐藏（由 fitOptionalText() 打标记，规则见 UI-BASELINE §5.4）。
+     组件只加 .fit-row / .fit-label，不写断点、不算宽度。 */
+  .fit-row.is-compact .fit-label { display: none; }
+
+  /* 红绿灯式圆形国旗按钮：从 中/英/日/韩 中排除当前源语言后显示三个。
+     默认折叠为 0 宽并隐藏；仅当 .lang-tools.is-on 时向右展开。 */
+  .lang-picker {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 0;
+    margin: 0;
+    padding: 0;
+    border-left: 1px solid transparent;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+    transition: max-width .24s ease, opacity .18s ease, border-color .24s ease, margin-left .24s ease, padding-left .24s ease;
+  }
+  .lang-tools.is-on .lang-picker {
+    max-width: 130px;
+    margin-left: 6px;
+    padding-left: 8px;
+    border-left-color: var(--stroke);
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .lang-opt {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    appearance: none;
+    border: 1px solid var(--stroke-strong);
+    border-radius: 50%;
+    background: var(--surface);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .08);
+    cursor: pointer;
+    transition: border-color .14s ease, box-shadow .14s ease, transform .14s ease, opacity .14s ease;
+  }
+  .lang-opt svg { display: block; width: 100%; height: 100%; }
+  .lang-opt:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .lang-opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* 红绿灯：只让选中的那盏亮起，其余保持暗淡 */
+  .lang-opt:not([aria-checked="true"]) { opacity: .58; }
+  .lang-opt[aria-checked="true"] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft), 0 0 10px var(--accent-soft-2);
+  }
+  .lang-opt:disabled { opacity: .25; cursor: not-allowed; transform: none; }
+
+  /* WinUI TextBox：实体表面、克制阴影、无网页式底部强调线 */
+  .search {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: clamp(42px, 6.8vmin, 50px);
+    padding: 0 14px;
+    background: var(--surface);
+    border: 1px solid var(--stroke-strong);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-card);
+    transition: border-color .14s ease, box-shadow .14s ease;
+  }
+  .search:hover { border-color: var(--stroke-strong); }
+  .search:focus-within {
+    border-color: var(--accent);
+    box-shadow: var(--shadow-card), 0 0 0 2px var(--accent-soft);
+  }
+  .search img {
+    flex: none;
+    display: block;
+    width: auto;
+    height: clamp(16px, 2.8vmin, 21px);
+  }
+  .search input {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    line-height: 20px;
+    letter-spacing: 0;
+  }
+  .search input::placeholder { color: var(--text-3); }
+
+  /* 搜索框右侧只放一个动作：能语音时是麦克风，否则是搜索。
+     两者共用同一套图标按钮几何，位置与尺寸完全一致。 */
+  .mic-btn,
+  .search-go {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: #174ae4;
+    cursor: pointer;
+    transition: background .14s ease, color .14s ease, transform .1s ease;
+  }
+  .search-go { color: var(--text-2); }
+  @media (prefers-color-scheme: dark) {
+    .mic-btn { color: #5b8cff; }
+  }
+  .mic-btn:hover,
+  .search-go:hover { background: var(--surface-muted); color: var(--text); }
+  .mic-btn:active,
+  .search-go:active { transform: scale(.94); }
+  .mic-btn:focus-visible,
+  .search-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .mic-btn svg,
+  .search-go svg {
+    width: clamp(14px, 2.6vmin, 18px);
+    height: clamp(14px, 2.6vmin, 18px);
+  }
+  .mic-btn svg { fill: currentColor; }
+  .search-go svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+  .mic-btn.recording {
+    color: #ea4335;
+    background: rgba(234, 67, 53, 0.10);
+    border-color: rgba(234, 67, 53, 0.22);
+  }
+  .mic-btn.recording svg { animation: mic-pulse 1.1s ease-in-out infinite; }
+  @keyframes mic-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+  .mic-btn:disabled { cursor: default; opacity: .5; }
+
+  /* 联想菜单：Acrylic 只用于暂时性浮层 */
+  .sug {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 6px);
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    background: var(--surface);
+    border: 1px solid var(--stroke-strong);
+    border-radius: var(--radius-flyout);
+    box-shadow: var(--shadow-flyout);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    max-height: min(60vh, 420px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .sug li {
+    position: relative;
+    padding: 7px 16px;
+    border-radius: 6px;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--text);
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sug li:hover, .sug li.on { background: var(--accent-soft); }
+  .sug li:hover::before, .sug li.on::before {
+    content: "";
+    position: absolute;
+    left: 4px;
+    top: 8px;
+    bottom: 8px;
+    width: 2px;
+    border-radius: 2px;
+    background: var(--accent);
+  }
+  /* 译文作为联想首项：WinUI 强调条目 */
+  .sug li.tr-sug {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    background: var(--accent-soft);
+    border-radius: 6px 6px 0 0;
+    color: var(--text);
+    font-weight: 600;
+  }
+  /* 竖线只表示选中/悬停，随焦点移动；译文项被选中时保留品牌色 */
+  .sug li.tr-sug.on::before,
+  .sug li.tr-sug:hover::before {
+    background: linear-gradient(180deg, #fb7299, #ffa26b);
+  }
+  .sug li.tr-sug .tr-badge {
+    flex: none;
+    margin-top: 1px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--accent);
+    color: var(--ui-on-accent);
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 600;
+  }
+  /* 长译文最多 3 行（20px × 3），超出在自身内部滚动，不撑破下拉 */
+  .sug li.tr-sug .tr-sug-text {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 20px;
+    max-height: 60px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .sug li.tr-sug .tr-sug-text::-webkit-scrollbar { width: 6px; }
+  .sug li.tr-sug .tr-sug-text::-webkit-scrollbar-track { background: transparent; }
+  .sug li.tr-sug .tr-sug-text::-webkit-scrollbar-thumb {
+    background: var(--stroke-strong);
+    border-radius: 3px;
+  }
+  .sug li.tr-sug.pending,
+  .sug li.tr-sug.error {
+    font-weight: 400;
+    color: var(--text-3);
+    cursor: default;
+  }
+  .sug li.tr-sug.error { color: var(--danger); }
+
+  /* 译文来源提示：对齐 Demo 的 Index-Translate 品牌色 */
+  .sug li.tr-tag {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    /* 这块有底色，紧贴下一个联想词会连成一片，所以留缝隙；
+       它是最后一项时反过来用 -4px 抵掉容器内边距 */
+    margin: 0 0 5px;   /* 上边是 4px 内边距 + 1px 边框 = 5px，下边对齐这个数 */
+    padding: 7px 16px;
+    background: var(--accent-soft);
+    border-top: 1px solid var(--stroke);
+    border-radius: 0 0 6px 6px;
+    color: var(--text-3);
+    font-size: 12px;
+    line-height: 16px;
+    cursor: default;
+  }
+  /* 后面还有联想词时补一条下边框：两块底色相近，光靠缝隙分不开 */
+  .sug li.tr-tag:not(:last-child) {
+    border-bottom: 1px solid var(--stroke);
+    border-radius: 6px;
+  }
+  /* 只有它是最后一行时才抵掉容器的 4px；后面还有联想词时不能拉，否则会压上去 */
+  .sug li.tr-tag:last-child { margin-bottom: -4px; }
+  .sug li.tr-tag:hover { background: var(--accent-soft); }
+  .sug li.tr-tag::before { display: none; }
+  .sug li.tr-tag .it-logo {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    background: linear-gradient(135deg, #fb7299, #ffa26b);
+    box-shadow: 0 2px 6px rgba(251, 114, 153, 0.28);
+    /* 固定品牌渐变（粉→橙），两套主题都用白字，不随 accent 变 */
+    color: #fff;
+    font-size: 9px;
+    font-style: normal;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .sug li.tr-tag b.it-brand { color: var(--text-2); font-weight: 600; }
+  .sug li.tr-tag b.it-brand span {
+    background: linear-gradient(90deg, #fb7299, #ffa26b);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .sug li.tag {
+    display: flex;
+    align-items: center;
+    margin-top: 4px;
+    padding: 7px 16px;
+    border-top: 1px solid var(--stroke);
+    border-radius: 0;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--text-3);
+    cursor: default;
+  }
+  .sug li.tag:hover { background: none; }
+  .sug li.tag::before { display: none; }
+  .sug li.tag img {
+    flex: none;
+    display: block;
+    width: 14px;
+    height: 14px;
+    object-fit: contain;   /* 方形图标与 Bing 竖标都按原比例缩放，不拉伸 */
+    margin-right: 6px;
+  }
+  .sug li.tag:last-child { margin-bottom: -4px; }   /* 它在最末时同样抵掉容器内边距 */
+  .sug li.tag b { font-weight: 600; }
+  .sug li.tag b.bing { color: #1e61de; }
+  @media (prefers-color-scheme: dark) {
+    .sug li.tag b.bing { color: #42c0ee; }
+  }
+
+  /* 翻译结果卡片：实体内容层，卡片提升 8（WinUI 风格，简单翻译） */
+  .translate-result {
+    /* 与 .shortcuts 一样绝对定位：脱离文档流，避免展开时撑高 .box 导致整组元素跳动 */
+    position: absolute;
+    left: 50%;
+    top: calc(100% + clamp(24px, 4.5vmin, 39px));
+    transform: translateX(-50%);
+    z-index: 12;
+    width: min(780px, 92vw);
+    padding: clamp(14px, 2.2vmin, 18px) clamp(16px, 2.6vmin, 20px);
+    background: var(--surface);
+    border: 1px solid var(--stroke);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+    text-align: left;
+  }
+  .translate-result[hidden] { display: none; }
+  .tr-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+    color: var(--text-3);
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .tr-copy {
+    appearance: none;
+    border: 1px solid var(--stroke);
+    background: var(--surface-muted);
+    color: var(--accent);
+    font: inherit;
+    font-size: 12px;
+    line-height: 16px;
+    padding: 3px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background .15s ease, border-color .15s ease;
+  }
+  .tr-copy:hover { background: var(--accent-soft); border-color: var(--accent); }
+  .tr-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tr-text {
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--text);
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .tr-text.pending { color: var(--text-3); }
+  .tr-text.error { color: var(--danger); }
+
+  /* 语音状态：Acrylic 浮层，保留胶囊轮廓 */
+  .voice-status {
+    position: fixed;
+    left: 50%;
+    bottom: clamp(12px, 2.8vmin, 24px);
+    transform: translateX(-50%);
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    width: max-content;
+    max-width: min(340px, 82vw);
+    min-height: 32px;
+    padding: 0 12px;
+    background: var(--ui-surface-acrylic);
+    border: 1px solid var(--ui-stroke-acrylic);
+    border-radius: 999px;
+    box-shadow: var(--shadow-flyout);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    color: var(--ui-text);
+  }
+  .voice-status .wave {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    height: 18px;
+  }
+  .voice-status .wave i {
+    display: block;
+    width: 2px;
+    height: var(--h);
+    border-radius: 999px;
+    background: var(--c);
+    transform-origin: center;
+    animation: wave-beat .82s ease-in-out var(--d) infinite;
+  }
+  @keyframes wave-beat {
+    0%, 100% { transform: scaleY(.42); }
+    50%      { transform: scaleY(1.28); }
+  }
+  .voice-status:not(.listening) .wave i {
+    animation-play-state: paused;
+    transform: scaleY(.5);
+  }
+  .voice-status #voice-state {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+    color: var(--ui-text);
+    font-size: 12px;
+  }
+  .voice-status.msg { justify-content: flex-start; }
+  .voice-status.msg .wave { display: none; }
+  .voice-status.msg #voice-state {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    clip: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .voice-status.perm { border-color: var(--ui-danger); }
+  .voice-status.perm.ask { border-color: var(--ui-accent); }
+  .voice-status .perm-open {
+    flex: none;
+    display: none;
+    padding: 3px 8px;
+    border: 1px solid var(--ui-stroke-acrylic);
+    border-radius: 999px;
+    background: var(--ui-fill-neutral);
+    color: var(--ui-text);
+    font-family: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .voice-status.perm .perm-open { display: inline-block; }
+
+  /* 快捷方式：去掉大白色条，改为独立 WinUI 磁贴 */
+  .shortcuts {
+    /* 列数由脚本按容器宽度计算（2–8），行数按剩余高度计算（1–2） */
+    --sc-cols: 8;
+    --sc-gap: clamp(4px, 0.9vmin, 8px);
+    position: absolute;
+    left: 50%;
+    top: calc(100% + clamp(24px, 4.5vmin, 39px));
+    transform: translateX(-50%);
+    width: min(790px, 94vw);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-content: flex-start;
+    gap: var(--sc-gap);
+    padding: 4px;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    /* 高度上限由脚本按实际剩余空间设置，这里只兜底 */
+    max-height: max(150px, calc(50vh - 118px));
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  /* 设置里关闭快捷方式时整块隐藏，书签目录保留 */
+  body.hide-shortcuts .shortcuts { display: none; }
+  .shortcut {
+    position: relative;
+    /* 宽度按当前列数均分，第 N+1 个自动换行 */
+    flex: 0 0 calc((100% - (var(--sc-cols) - 1) * var(--sc-gap)) / var(--sc-cols));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: auto;
+    min-width: 0;
+    max-width: 100px;
+    /* 高度跟随内容：名称占两行时磁贴自动长高，避免文字被容器裁掉 */
+    height: auto;
+    min-height: clamp(74px, 12.5vmin, 100px);
+    margin: 0;
+    padding: 0;
+    border-radius: 9px;
+    color: var(--tile-text);
+    text-decoration: none;
+    cursor: pointer;
+    transition: background .14s ease, box-shadow .14s ease;
+  }
+  .shortcut:hover {
+    background: var(--surface-subtle);
+    box-shadow: var(--shadow-card);
+    text-decoration: none;
+  }
+  .shortcut:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .shortcut.dragging { opacity: .4; }
+  .shortcut.dragover { background: var(--tile-hover); box-shadow: inset 0 0 0 2px var(--accent); }
+  .shortcut .avatar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: clamp(34px, 5.8vmin, 46px);
+    height: clamp(34px, 5.8vmin, 46px);
+    margin-top: clamp(9px, 1.6vmin, 14px);
+    border: 1px solid var(--stroke);
+    border-radius: 8px;
+    background: var(--tile-bg);
+    color: #5f6368;
+    font-size: clamp(12px, 1.8vmin, 15px);
+    font-weight: 600;
+    line-height: 1;
+    overflow: hidden;
+    user-select: none;
+  }
+  @media (prefers-color-scheme: dark) {
+    .shortcut .avatar { color: #f3f3f3; }
+  }
+  .shortcut .avatar.has-img {
+    background: transparent;
+    border-color: transparent;
+  }
+  .shortcut .avatar img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .shortcut .name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    max-width: min(100%, clamp(70px, 11.5vmin, 92px));
+    margin-top: clamp(4px, 0.8vmin, 7px);
+    padding: 1px 5px;
+    border-radius: 5px;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 400;
+    text-align: center;
+    overflow: hidden;
+    word-break: break-all;
+    color: var(--text-2);
+  }
+  .shortcut .kebab {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 1px solid var(--stroke);
+    border-radius: 5px;
+    background: var(--surface);
+    color: var(--text-3);
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .shortcut:hover .kebab, .shortcut .kebab:focus { opacity: 1; }
+  .shortcut .kebab:hover { color: var(--accent); background: var(--accent-soft); }
+  .shortcut.add .avatar { background: var(--tile-bg); }
+  .shortcut.add .avatar::before {
+    content: "+";
+    color: var(--tile-link);
+    font-size: clamp(20px, 3.5vmin, 28px);
+    font-weight: 400;
+    line-height: 1;
+  }
+  .shortcut.add .name {
+    max-width: none;
+    color: var(--tile-link);
+    font-weight: 600;
+    line-height: 16px;
+    white-space: nowrap;
+  }
+
+  /* 右键菜单：Acrylic + 提升 32 */
+  .shortcut-menu {
+    position: fixed;
+    z-index: 40;
+    min-width: 118px;
+    padding: 5px;
+    background: var(--surface);
+    border: 1px solid var(--stroke-strong);
+    border-radius: var(--radius-flyout);
+    box-shadow: var(--shadow-flyout);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+  }
+  .shortcut-menu button {
+    display: block;
+    width: 100%;
+    padding: 7px 11px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 18px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .shortcut-menu button:hover { background: var(--accent-soft); color: var(--accent); }
+  .shortcut-menu button.danger { color: var(--danger); }
+  .shortcut-menu button.danger:hover { background: rgba(196, 43, 28, .10); }
+
+  /* 编辑弹窗：Smoke 遮罩 + 提升 128 */
+  .sc-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, .42);
+    backdrop-filter: blur(6px);
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px; height: 1px;
+    margin: -1px; padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+  .sc-panel {
+    width: min(460px, 90vw);
+    padding: 0;
+    background: var(--surface);
+    border: 1px solid var(--stroke);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-dialog);
+    overflow: hidden;
+  }
+  /* 头部：头像 + 标题，通讯软件资料页的排法 */
+  .sc-head {
+    display: flex;
+    align-items: center;
+    gap: var(--ui-gap-inline);
+    padding: var(--ui-gap-card) var(--ui-pad-card);
+    border-bottom: 1px solid var(--stroke);
+    background: var(--surface-subtle);
+  }
+  .sc-avatar {
+    flex: none;
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: var(--surface-muted);
+    border: 1px solid var(--stroke);
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .sc-avatar img {
+    width: 32px;
+    height: var(--ui-control-h);
+    object-fit: contain;
+    display: block;
+  }
+  .sc-avatar { cursor: pointer; transition: border-color .14s ease, transform .14s ease; }
+  .sc-avatar:hover { border-color: var(--accent); }
+  .sc-avatar:active { transform: scale(.97); }
+  .sc-avatar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sc-name-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    padding: 4px 2px;
+    border: 0;
+    border-bottom: 1px solid transparent;
+    background: transparent;
+    color: var(--text);
+    font-family: var(--font-display);
+    font-size: var(--ui-fs-large); line-height: var(--ui-lh-large);
+    font-weight: 600;
+    outline: 0;
+    transition: border-color .14s ease;
+  }
+  .sc-name-input::placeholder { color: var(--text-3); font-weight: 400; font-size: var(--ui-fs-large); }
+  .sc-name-input:hover { border-bottom-color: var(--stroke-strong); }
+  .sc-name-input:focus { border-bottom: 2px solid var(--accent); padding-bottom: 3px; }
+
+  /* 图标来源选择：展开在同一个弹窗里 */
+  .sc-icon-picker {
+    padding: var(--ui-gap-title) var(--ui-pad-card);
+    border-bottom: 1px solid var(--stroke);
+    background: var(--surface-subtle);
+  }
+  .sc-icon-picker[hidden] { display: none; }
+  .sc-icon-label {
+    margin-bottom: var(--ui-gap-attach);
+    font-size: var(--ui-fs-label); line-height: var(--ui-lh-label);
+    color: var(--text-3);
+  }
+  /* 分段控件：两个互斥选项，选中项抬起 */
+  .sc-seg {
+    display: inline-flex;
+    padding: 3px;
+    gap: 2px;
+    background: var(--surface-muted);
+    border-radius: var(--ui-radius-card);
+    border: 1px solid var(--stroke);
+  }
+  .sc-seg-btn {
+    appearance: none;
+    padding: 4px 16px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-2);
+    font-family: inherit;
+    font-size: var(--ui-fs-body); line-height: var(--ui-lh-body);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background .14s ease, color .14s ease, box-shadow .14s ease;
+  }
+  .sc-seg-btn:hover { color: var(--text); }
+  .sc-seg-btn.is-on {
+    background: var(--surface);
+    color: var(--text);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .10);
+  }
+  .sc-seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .sc-icon-url {
+    display: block;
+    width: 100%;
+    margin-top: var(--ui-gap-attach);
+    padding: 6px 2px;
+    border: 0;
+    border-bottom: 1px solid var(--stroke-strong);
+    background: transparent;
+    color: var(--text);
+    font-family: inherit;
+    font-size: var(--ui-fs-body); line-height: var(--ui-lh-body);
+    outline: 0;
+  }
+  .sc-icon-url:focus { border-bottom: 2px solid var(--accent); padding-bottom: 5px; }
+  .sc-icon-note {
+    margin-top: var(--ui-gap-attach);
+    font-size: var(--ui-fs-label); line-height: var(--ui-lh-label);
+    color: var(--text-3);
+  }
+  /* 字段区：标签左、输入右，WinUI 的底线输入框 */
+  .sc-rows { padding: var(--ui-gap-attach) var(--ui-pad-card) var(--ui-gap-tight); }
+  .sc-row {
+    display: grid;
+    grid-template-columns: 56px 1fr;
+    align-items: center;
+    gap: var(--ui-gap-inline);
+    padding: var(--ui-gap-attach) 0;
+  }
+  .sc-row > span {
+    font-size: var(--ui-fs-body); line-height: var(--ui-lh-body);
+    color: var(--text-2);
+  }
+  .sc-panel input {
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 6px 2px;
+    border: 0;
+    border-bottom: 1px solid var(--stroke-strong);
+    border-radius: 0;
+    background: transparent;
+    color: var(--text);
+    font-family: inherit;
+    font-size: var(--ui-fs-body); line-height: var(--ui-lh-body);
+    outline: 0;
+    transition: border-color .14s ease, box-shadow .14s ease;
+  }
+  .sc-panel input:hover { border-bottom-color: var(--text-3); }
+  .sc-panel input:focus {
+    border-bottom: 2px solid var(--accent);
+    padding-bottom: 5px;
+  }
+  .sc-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--ui-gap-attach);
+    padding: var(--ui-gap-title) var(--ui-pad-card) var(--ui-gap-card);
+  }
+  .sc-actions button {
+    min-height: var(--ui-control-h);
+    padding: 0 var(--ui-pad-button);
+    border: 1px solid var(--stroke-strong);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    color: var(--text);
+    font-family: inherit;
+    font-size: var(--ui-fs-body); line-height: var(--ui-lh-body);
+    cursor: pointer;
+  }
+  .sc-actions button:hover { background: var(--surface-muted); }
+  .sc-actions button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .sc-actions button.danger { color: var(--danger); margin-right: auto; }
+  .sc-tip { min-height: 0; padding: 0 var(--ui-pad-card); color: var(--danger); font-size: var(--ui-fs-label); line-height: var(--ui-lh-label); }
+  .sc-tip:not(:empty) { padding-bottom: var(--ui-gap-title); }
+  .sc-foot { padding: var(--ui-gap-title) var(--ui-pad-card) 0; }
+  .sc-foot-note {
+    font-size: var(--ui-fs-label); line-height: var(--ui-lh-label);
+    color: var(--text-3);
+    padding-top: var(--ui-gap-title);
+    border-top: 1px solid var(--stroke);
+  }
+
+  /* 窄屏：列数由脚本降到 2–6 列，这里只收窄分类与语言控件 */
+  @media (max-width: 700px) {
+    .categories { gap: 2px; padding: 3px; }
+    .cat { gap: 5px; padding: 0 8px; font-size: 12px; }
+    .cat svg { width: 14px; height: 14px; }
+    .lang-tools { height: 38px; padding: 3px 4px; }
+    .lang-switch { gap: 5px; padding: 0 6px; font-size: 12px; }
+    .lang-switch svg { width: 14px; height: 14px; }
+    .lang-switch .switch-track { width: 24px; height: 14px; }
+    .lang-switch .switch-thumb { width: 10px; height: 10px; }
+    .lang-switch[aria-checked="true"] .switch-thumb { transform: translateX(10px); }
+    .lang-opt { width: 24px; height: 24px; }
+  }
+
+  @media (max-width: 420px) {
+    .cat { gap: 4px; padding: 0 6px; font-size: 11px; }
+    .cat svg { width: 13px; height: 13px; }
+    .lang-switch { gap: 4px; padding: 0 6px; }
+    .lang-picker { gap: 4px; }
+    .lang-opt { width: 22px; height: 22px; }
+  }
+
+  @media (max-height: 620px) {
+    .hero-logo { width: clamp(44px, 8vmin, 64px); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  }
+  /* 主体偏暗的品牌图标（如 AI抖音）在深色模式下提亮，否则会与背景融成一片 */
+  @media (prefers-color-scheme: dark) {
+    #search-logo.is-dark-mark,
+    .sug li.tag img.is-dark-mark { filter: brightness(2) saturate(1.15); }
+  }
+</style>
+</head>
+<body>
+
+  <div class="box">
+    <a class="hero-logo" id="hero-logo" href="https://cn.bing.com/">
+      <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="heroMarkGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop class="prism-mk-s1" offset="0" stop-color="#26418F"/>
+            <stop class="prism-mk-s2" offset=".55" stop-color="#3B5BB8"/>
+            <stop class="prism-mk-s3" offset="1" stop-color="#6E8DE8"/>
+          </linearGradient>
+        </defs>
+        <path fill="url(#heroMarkGrad)" d="M1 5.6Q1 1 5.6 1H26.4Q31 1 31 5.6V26.4Q31 31 26.4 31H5.6Q1 31 1 26.4Z"/>
+        <path class="prism-mk-mid" fill="#9BB2EC" d="M28.826 10.944Q 31.700 12.860 29.784 15.734L 21.056 28.826Q 19.140 31.700 16.266 29.784L 3.174 21.056Q 0.300 19.140 2.216 16.266L 10.944 3.174Q 12.860 0.300 15.734 2.216Z"/>
+        <path class="prism-mk-core" fill="#DCE5FC" d="M26.171 18.195Q 27.174 20.601 24.767 21.603L 13.805 26.171Q 11.399 27.174 10.397 24.767L 5.829 13.805Q 4.826 11.399 7.233 10.397L 18.195 5.829Q 20.601 4.826 21.603 7.233Z"/>
+      </svg>
+    </a>
+
+    <div class="search-tools fit-row">
+    <div class="cat-bar" id="cat-bar">
+      <button class="cat-scroll" id="catPrev" type="button" aria-label="向左滚动搜索类别" aria-controls="categories" title="向左滚动" hidden>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>
+      </button>
+    <nav class="categories" id="categories" role="tablist" aria-label="搜索类别"></nav>
+      <button class="cat-scroll" id="catNext" type="button" aria-label="向右滚动搜索类别" aria-controls="categories" title="向右滚动" hidden>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
+      </button>
+    </div>
+      <div class="lang-tools" id="lang-tools">
+        <button class="lang-switch" id="lang-switch" type="button" role="switch" aria-checked="false"
+                aria-label="多语言搜索"
+                title="多语言搜索：开启后回车先翻译。默认其他语言译为中文、中文译为英语，可再点国旗按钮切换目标语言">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.3 4 5.4 4 9s-1.5 6.7-4 9c-2.5-2.3-4-5.4-4-9s1.5-6.7 4-9Z"/></svg>
+          <span class="lang-label fit-label">多语言搜索</span>
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        </button>
+        <div class="lang-picker" id="lang-picker" role="radiogroup" aria-label="翻译目标语言"
+             title="目标语言按钮随源语言自动切换，不会与源语言重复"></div>
+      </div>
+    </div>
+
+    <form class="search" id="form" role="search" autocomplete="off">
+      <img id="search-logo" src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQ0IiBoZWlnaHQ9IjM1OCIgdmlld0JveD0iMCAwIDI0NCAzNTgiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxwYXRoIGQ9Ik0yNDMuMzggMjI5LjI5OUMyNDMuMzggMjMyLjg0NCAyNDMuMTg3IDIzNi4zNjggMjQyLjgwMiAyMzkuODQxQzI0MC41MSAyNjEuMDI1IDIzMS4zNDIgMjgwLjE4MSAyMTcuNTQxIDI5NC45OTdDMjE5LjI4IDI5My4wNjUgMjIwLjg0NyAyOTAuOTkxIDIyMi4yMjEgMjg4Ljc3QzIyMy4yOCAyODcuMDgyIDIyNC4yMjQgMjg1LjMyMyAyMjUuMDIgMjgzLjQ4N0MyMjUuMzA5IDI4Mi44ODQgMjI1LjU3MiAyODIuMjU1IDIyNS43OSAyODEuNjMxQzIyNi4wNTQgMjgxLjAyOCAyMjYuMjcyIDI4MC4zOTkgMjI2LjQ2NSAyNzkuNzc1QzIyNi42ODMgMjc5LjE5NyAyMjYuODc1IDI3OC41OTQgMjI3LjA0MyAyNzcuOTkxQzIyNy4yMSAyNzcuMzYyIDIyNy4zODIgMjc2LjczOCAyMjcuNTI0IDI3Ni4xMUMyMjcuNTUgMjc2LjAzOSAyMjcuNTc1IDI3NS45NjMgMjI3LjU5NSAyNzUuODkyQzIyNy43NDIgMjc1LjI2MyAyMjcuODU5IDI3NC42MzkgMjI3Ljk4MSAyNzQuMDFDMjI4LjEwMiAyNzMuMzYxIDIyOC4yMjQgMjcyLjcwNyAyMjguMzIgMjcyLjA1OEMyMjguMzIgMjcyLjAzMyAyMjguMzIgMjcyLjAzMyAyMjguMzIgMjcyLjAxM0MyMjguNDE3IDI3MS40MDkgMjI4LjQ4OCAyNzAuODA2IDIyOC41MzggMjcwLjE3N0MyMjguNjg2IDI2OC43NTIgMjI4Ljc1NyAyNjcuMzMzIDIyOC43NTcgMjY1Ljg4M0MyMjguNzU3IDI1Ny43MjkgMjI2LjUxIDI1MC4wNzggMjIyLjU4MSAyNDMuNTY4QzIyMS42ODggMjQyLjA0NiAyMjAuNyAyNDAuNjAxIDIxOS42MTUgMjM5LjIyN0MyMTguMzM3IDIzNy41ODQgMjE2Ljk2MyAyMzYuMDQzIDIxNS40NjcgMjM0LjYxOEMyMTEuNzUgMjMxLjAyMyAyMDcuNDEgMjI4LjA3NyAyMDIuNjA4IDIyNi4wMDRDMjAwLjUzNSAyMjUuMDg2IDE5OC4zNjQgMjI0LjM0MSAxOTYuMTQ0IDIyMy43ODNDMTk2LjExOCAyMjMuNzgzIDE5Ni4wNzMgMjIzLjc1NyAxOTYuMDQ3IDIyMy43NTdMMTk1LjI3NyAyMjMuNDk0TDE4NC4wMzUgMjE5LjYzNVYyMTkuNjFMMTU0LjYyNyAyMDkuNDk5QzE1NC41MzEgMjA5LjQ3NCAxNTQuNDA5IDIwOS40NzQgMTU0LjMzOCAyMDkuNDU0TDE1Mi41MDIgMjA4Ljc3OUMxNDYuNTkgMjA2LjQ2MiAxNDEuNjkyIDIwMi4xMjIgMTM4LjYzIDE5Ni41OTVMMTI3Ljg5NiAxNjkuMjFMMTE1LjU5IDEzNy44NDRMMTEzLjIyNyAxMzEuNzlMMTEyLjYyNCAxMzAuNTU4QzExMS45NDkgMTI4LjkxNSAxMTEuNTg0IDEyNy4xMyAxMTEuNTg0IDEyNS4yNzVDMTExLjU4NCAxMjQuNzkzIDExMS41ODQgMTI0LjMxMSAxMTEuNjM1IDEyMy44NzVDMTEyLjMzNSAxMTYuOTc0IDExOC4xOTYgMTExLjU2OSAxMjUuMjg5IDExMS41NjlDMTI3LjE3MSAxMTEuNTY5IDEyOC45ODEgMTExLjk1NSAxMzAuNjI0IDExMi42NTRMMTg1LjQyNSAxNDAuNzU1TDE5Ni4yMzUgMTQ2LjI4MUMyMDEuOTU0IDE0OS42ODQgMjA3LjI4MyAxNTMuNjg5IDIxMi4xNTYgMTU4LjIwMkMyMjkuODE2IDE3NC40MTcgMjQxLjM5NyAxOTcuMTQzIDI0My4xMzYgMjIyLjU1MUMyNDMuMjgzIDIyNC43OTIgMjQzLjM4IDIyNy4wMzMgMjQzLjM4IDIyOS4yOTlaIiBmaWxsPSJ1cmwoI3BhaW50MF9saW5lYXJfMTY0N18xNjA2KSIvPgo8cGF0aCBkPSJNMjI4LjczNiAyNjUuODc4QzIyOC43MzYgMjY4LjY3NyAyMjguNDczIDI3MS4zNzkgMjI3Ljk4NiAyNzQuMDExQzIyNy44MzkgMjc0LjcxMSAyMjcuNjk3IDI3NS40MSAyMjcuNTI5IDI3Ni4xMUMyMjcuMjE1IDI3Ny4zNjMgMjI2Ljg4IDI3OC41NjkgMjI2LjQ3IDI3OS43NzZDMjI2LjI1MiAyODAuNDA1IDIyNi4wMzQgMjgxLjAyOCAyMjUuNzk1IDI4MS42MzJDMjI1LjU1MiAyODIuMjYxIDIyNS4yODggMjgyLjg2NCAyMjUuMDI1IDI4My40ODhDMjI0LjIyOSAyODUuMzIzIDIyMy4yODUgMjg3LjA4MyAyMjIuMjI2IDI4OC43NzFDMjIwLjg1MiAyOTAuOTkyIDIxOS4yOCAyOTMuMDY2IDIxNy41NDYgMjk0Ljk5N0MyMDkuNTYgMzAzLjgzIDE4Mi40MzggMzE5LjU3OSAxNzIuNDQ0IDMyNS45NzhMMTUwLjI1NiAzMzkuNTM2QzEzNCAzNDkuNTU1IDExOC42MjcgMzU2LjY0NCA5OS4yNTI4IDM1Ny4xMjVDOTguMzM1MSAzNTcuMTUxIDk3LjQ0MjcgMzU3LjE3NiA5Ni41NTAzIDM1Ny4xNzZDOTUuMjk3OSAzNTcuMTc2IDk0LjA2NTggMzU3LjE1MSA5Mi44MzM2IDM1Ny4xMDVDNjAuMDIyOSAzNTUuODUzIDMxLjQwNTUgMzM4LjIzOCAxNC45MDYzIDMxMi4yMDZDNy4zNTY0NiAzMDAuMzExIDIuMzYyMSAyODYuNjU3IDAuNjczNjQ1IDI3MS45ODhDNC4yMTc4NyAyOTIuMDM2IDIxLjY5MDUgMzA3LjIzNyA0Mi43NTMxIDMwNy4yMzdDNTAuMTM1NiAzMDcuMjM3IDU3LjA2MTggMzA1LjM4MiA2My4xMTU5IDMwMi4wOTZDNjMuMTYxNSAzMDIuMDcxIDYzLjIxMjIgMzAyLjA0NSA2My4yNjI5IDMwMi4wMjVMNjUuNDMzMSAzMDAuNzIyTDc0LjI2NTggMjk1LjUxTDg1LjUwNjkgMjg4Ljg1MlYyODguNTM4TDg2Ljk1NyAyODcuNjcxTDE4Ny41NDQgMjI4LjA3OEwxOTUuMjg3IDIyMy40OTRMMTk2LjA1NyAyMjMuNzU4QzE5Ni4wODMgMjIzLjc1OCAxOTYuMTI4IDIyMy43ODMgMTk2LjE1NCAyMjMuNzgzQzE5OC4zNzQgMjI0LjMzNiAyMDAuNTQ1IDIyNS4wODYgMjAyLjYxOCAyMjYuMDA0QzIwNy40MiAyMjguMDc4IDIxMS43NiAyMzEuMDI0IDIxNS40NzcgMjM0LjYxOUMyMTYuOTczIDIzNi4wNDQgMjE4LjM0NyAyMzcuNTg1IDIxOS42MjUgMjM5LjIyOEMyMjAuNzEgMjQwLjYwMiAyMjEuNjk4IDI0Mi4wNTIgMjIyLjU5MSAyNDMuNTY4QzIyNi40OSAyNTAuMDczIDIyOC43MzYgMjU3LjcyNSAyMjguNzM2IDI2NS44NzhaIiBmaWxsPSJ1cmwoI3BhaW50MV9saW5lYXJfMTY0N18xNjA2KSIvPgo8cGF0aCBkPSJNODUuNTMyOSA2Ny4wMDA2TDg1LjQ5NzUgMjg4Ljg0Mkw3NC4yNTYzIDI5NS41MDRMNjUuNDE4NiAzMDAuNzEyTDYzLjI0MzQgMzAyLjAzQzYzLjIwNzkgMzAyLjAzIDYzLjE0MiAzMDIuMDY1IDYzLjExMTUgMzAyLjA5NkM1Ny4wNDczIDMwNS4zNjEgNTAuMTIxMSAzMDcuMjQyIDQyLjczMzUgMzA3LjI0MkMyMS42NjU5IDMwNy4yNDIgNC4yMjM2NiAyOTIuMDQxIDAuNjU5MTU1IDI3MS45OTNDMC40OTE4MzEgMjcxLjA3IDAuMzY1MDcgMjcwLjExMiAwLjI2MzY2MiAyNjkuMTg5QzAuMTMxODMxIDI2Ny40MzkgMC4wMzU0OTMgMjY1LjcyNiAwIDI2My45NzZWMTQuMzA4N0MwIDYuNDI5MyA2LjM5ODg3IDAgMTQuMzA4NyAwQzE3LjI3NDkgMCAyMC4wNDM0IDAuOTIyODE3IDIyLjMyIDIuNDM4ODdMNjYuMDcyNyAzMS4wMjU5QzY2LjMwNTkgMzEuMjIzNyA2Ni41NjQ1IDMxLjM5MSA2Ni44MzMyIDMxLjU1MzJDNzguMTQ1MyAzOS4yNzA0IDg1LjUzMjkgNTIuMjYwOCA4NS41MzI5IDY3LjAwMDZaIiBmaWxsPSJ1cmwoI3BhaW50Ml9saW5lYXJfMTY0N18xNjA2KSIvPgo8cGF0aCBvcGFjaXR5PSIwLjE1IiBkPSJNMjI4LjczNiAyNjUuODc4QzIyOC43MzYgMjY4LjY3NyAyMjguNDczIDI3MS4zNzkgMjI3Ljk4NiAyNzQuMDExQzIyNy44MzkgMjc0LjcxMSAyMjcuNjk3IDI3NS40MSAyMjcuNTI5IDI3Ni4xMUMyMjcuMjE1IDI3Ny4zNjMgMjI2Ljg4IDI3OC41NjkgMjI2LjQ3IDI3OS43NzZDMjI2LjI1MiAyODAuNDA1IDIyNi4wMzQgMjgxLjAyOCAyMjUuNzk1IDI4MS42MzJDMjI1LjU1MiAyODIuMjYxIDIyNS4yODggMjgyLjg2NCAyMjUuMDI1IDI4My40ODhDMjI0LjIyOSAyODUuMzIzIDIyMy4yODUgMjg3LjA4MyAyMjIuMjI2IDI4OC43NzFDMjIwLjg1MiAyOTAuOTkyIDIxOS4yODUgMjkzLjA2NiAyMTcuNTQ2IDI5NC45OTdDMjA5LjU2IDMwMy44MyAxODIuNDM4IDMxOS41NzkgMTcyLjQ0NCAzMjUuOTc4TDE1MC4yNTYgMzM5LjUzNkMxMzQgMzQ5LjU1NSAxMTguNjI3IDM1Ni42NDQgOTkuMjUyOCAzNTcuMTI1Qzk4LjMzNTEgMzU3LjE1MSA5Ny40NDI3IDM1Ny4xNzYgOTYuNTUwMyAzNTcuMTc2Qzk1LjI5NzkgMzU3LjE3NiA5NC4wNjU4IDM1Ny4xNTEgOTIuODMzNiAzNTcuMTA1QzYwLjAyMjkgMzU1Ljg1MyAzMS40MDU1IDMzOC4yMzggMTQuOTA2MyAzMTIuMjA2QzcuMzU2NDYgMzAwLjMxMSAyLjM2MjEgMjg2LjY1NyAwLjY3MzY0NSAyNzEuOTg4QzQuMjE3ODcgMjkyLjAzNiAyMS42OTA1IDMwNy4yMzcgNDIuNzUzMSAzMDcuMjM3QzUwLjEzNTYgMzA3LjIzNyA1Ny4wNjE4IDMwNS4zODIgNjMuMTE1OSAzMDIuMDk2QzYzLjE2MTUgMzAyLjA3MSA2My4yMTIyIDMwMi4wNDUgNjMuMjYyOSAzMDIuMDI1TDY1LjQzMzEgMzAwLjcyMkw3NC4yNjU4IDI5NS41MUw4NS41MDY5IDI4OC44NTJWMjg4LjUzOEw4Ni45NTcgMjg3LjY3MUwxODcuNTQ0IDIyOC4wNzhMMTk1LjI4NyAyMjMuNDk0TDE5Ni4wNTcgMjIzLjc1OEMxOTYuMDgzIDIyMy43NTggMTk2LjEyOCAyMjMuNzgzIDE5Ni4xNTQgMjIzLjc4M0MxOTguMzc0IDIyNC4zMzYgMjAwLjU0NSAyMjUuMDg2IDIwMi42MTggMjI2LjAwNEMyMDcuNDIgMjI4LjA3OCAyMTEuNzYgMjMxLjAyNCAyMTUuNDc3IDIzNC42MTlDMjE2Ljk3MyAyMzYuMDQ0IDIxOC4zNDcgMjM3LjU4NSAyMTkuNjI1IDIzOS4yMjhDMjIwLjcxIDI0MC42MDIgMjIxLjY5OCAyNDIuMDUyIDIyMi41OTEgMjQzLjU2OEMyMjYuNDkgMjUwLjA3MyAyMjguNzM2IDI1Ny43MjUgMjI4LjczNiAyNjUuODc4WiIgZmlsbD0idXJsKCNwYWludDNfbGluZWFyXzE2NDdfMTYwNikiLz4KPHBhdGggb3BhY2l0eT0iMC4xIiBkPSJNODUuNTMyOSA2Ny4wMDA2TDg1LjQ5NzUgMjg4Ljg0Mkw3NC4yNTYzIDI5NS41MDRMNjUuNDE4NiAzMDAuNzEyTDYzLjI0MzQgMzAyLjAzQzYzLjIwNzkgMzAyLjAzIDYzLjE0MiAzMDIuMDY1IDYzLjExMTUgMzAyLjA5NkM1Ny4wNDczIDMwNS4zNjEgNTAuMTIxMSAzMDcuMjQyIDQyLjczMzUgMzA3LjI0MkMyMS42NjU5IDMwNy4yNDIgNC4yMjM2NiAyOTIuMDQxIDAuNjU5MTU1IDI3MS45OTNDMC40OTE4MzEgMjcxLjA3IDAuMzY1MDcgMjcwLjExMiAwLjI2MzY2MiAyNjkuMTg5QzAuMTMxODMxIDI2Ny40MzkgMC4wMzU0OTMgMjY1LjcyNiAwIDI2My45NzZWMTQuMzA4N0MwIDYuNDI5MyA2LjM5ODg3IDAgMTQuMzA4NyAwQzE3LjI3NDkgMCAyMC4wNDM0IDAuOTIyODE3IDIyLjMyIDIuNDM4ODdMNjYuMDcyNyAzMS4wMjU5QzY2LjMwNTkgMzEuMjIzNyA2Ni41NjQ1IDMxLjM5MSA2Ni44MzMyIDMxLjU1MzJDNzguMTQ1MyAzOS4yNzA0IDg1LjUzMjkgNTIuMjYwOCA4NS41MzI5IDY3LjAwMDZaIiBmaWxsPSJ1cmwoI3BhaW50NF9saW5lYXJfMTY0N18xNjA2KSIvPgo8ZGVmcz4KPGxpbmVhckdyYWRpZW50IGlkPSJwYWludDBfbGluZWFyXzE2NDdfMTYwNiIgeDE9IjkyLjUwMTYiIHkxPSIxNTQuNTk5IiB4Mj0iMjQ5LjIxMiIgeTI9IjI0NS4wNzYiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KPHN0b3Agc3RvcC1jb2xvcj0iIzM3QkRGRiIvPgo8c3RvcCBvZmZzZXQ9IjAuMTgzMiIgc3RvcC1jb2xvcj0iIzMzQkZGRCIvPgo8c3RvcCBvZmZzZXQ9IjAuMzU3NiIgc3RvcC1jb2xvcj0iIzI4QzVGNSIvPgo8c3RvcCBvZmZzZXQ9IjAuNTI4IiBzdG9wLWNvbG9yPSIjMTVEMEU5Ii8+CjxzdG9wIG9mZnNldD0iMC41NDY4IiBzdG9wLWNvbG9yPSIjMTJEMUU3Ii8+CjxzdG9wIG9mZnNldD0iMC41OTAzIiBzdG9wLWNvbG9yPSIjMUNEMkU1Ii8+CjxzdG9wIG9mZnNldD0iMC43Njc5IiBzdG9wLWNvbG9yPSIjNDJEOERDIi8+CjxzdG9wIG9mZnNldD0iMC45MTA3IiBzdG9wLWNvbG9yPSIjNTlEQkQ2Ii8+CjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzYyRENENCIvPgo8L2xpbmVhckdyYWRpZW50Pgo8bGluZWFyR3JhZGllbnQgaWQ9InBhaW50MV9saW5lYXJfMTY0N18xNjA2IiB4MT0iMC42NjM1MDQiIHkxPSIyOTAuMzMxIiB4Mj0iMjI4LjczNSIgeTI9IjI5MC4zMzEiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KPHN0b3Agc3RvcC1jb2xvcj0iIzM5RDJGRiIvPgo8c3RvcCBvZmZzZXQ9IjAuMTUwMSIgc3RvcC1jb2xvcj0iIzM4Q0VGRSIvPgo8c3RvcCBvZmZzZXQ9IjAuMjkzMSIgc3RvcC1jb2xvcj0iIzM1QzNGQSIvPgo8c3RvcCBvZmZzZXQ9IjAuNDMyNyIgc3RvcC1jb2xvcj0iIzJGQjBGMyIvPgo8c3RvcCBvZmZzZXQ9IjAuNTQ2OCIgc3RvcC1jb2xvcj0iIzI5OUFFQiIvPgo8c3RvcCBvZmZzZXQ9IjAuNTgyNyIgc3RvcC1jb2xvcj0iIzI2OTJFQyIvPgo8c3RvcCBvZmZzZXQ9IjAuNzYzNSIgc3RvcC1jb2xvcj0iIzFBNkNGMSIvPgo8c3RvcCBvZmZzZXQ9IjAuOTA5IiBzdG9wLWNvbG9yPSIjMTM1NUY0Ii8+CjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzEwNENGNSIvPgo8L2xpbmVhckdyYWRpZW50Pgo8bGluZWFyR3JhZGllbnQgaWQ9InBhaW50Ml9saW5lYXJfMTY0N18xNjA2IiB4MT0iNDIuNzY2IiB5MT0iMzEwLjM3OCIgeDI9IjQyLjc2NiIgeTI9IjUuNDEwNjQiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KPHN0b3Agc3RvcC1jb2xvcj0iIzFCNDhFRiIvPgo8c3RvcCBvZmZzZXQ9IjAuMTIyMSIgc3RvcC1jb2xvcj0iIzFDNTFGMCIvPgo8c3RvcCBvZmZzZXQ9IjAuMzIxMiIgc3RvcC1jb2xvcj0iIzFFNjlGNSIvPgo8c3RvcCBvZmZzZXQ9IjAuNTY3NiIgc3RvcC1jb2xvcj0iIzIxOTBGQiIvPgo8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMyNkI4RjQiLz4KPC9saW5lYXJHcmFkaWVudD4KPGxpbmVhckdyYWRpZW50IGlkPSJwYWludDNfbGluZWFyXzE2NDdfMTYwNiIgeDE9IjQ1Ljk5NjYiIHkxPSIzNDYuNjE4IiB4Mj0iMTg2Ljc0MyIgeTI9IjIwNS44NzIiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KPHN0b3Agc3RvcC1jb2xvcj0id2hpdGUiLz4KPHN0b3Agb2Zmc2V0PSIwLjM3MjYiIHN0b3AtY29sb3I9IiNGREZERkQiLz4KPHN0b3Agb2Zmc2V0PSIwLjUwNjkiIHN0b3AtY29sb3I9IiNGNkY2RjYiLz4KPHN0b3Agb2Zmc2V0PSIwLjYwMjYiIHN0b3AtY29sb3I9IiNFQkVCRUIiLz4KPHN0b3Agb2Zmc2V0PSIwLjY4IiBzdG9wLWNvbG9yPSIjREFEQURBIi8+CjxzdG9wIG9mZnNldD0iMC43NDYzIiBzdG9wLWNvbG9yPSIjQzRDNEM0Ii8+CjxzdG9wIG9mZnNldD0iMC44MDUiIHN0b3AtY29sb3I9IiNBOEE4QTgiLz4KPHN0b3Agb2Zmc2V0PSIwLjg1ODEiIHN0b3AtY29sb3I9IiM4ODg4ODgiLz4KPHN0b3Agb2Zmc2V0PSIwLjkwNjkiIHN0b3AtY29sb3I9IiM2MjYyNjIiLz4KPHN0b3Agb2Zmc2V0PSIwLjk1MjMiIHN0b3AtY29sb3I9IiMzNzM3MzciLz4KPHN0b3Agb2Zmc2V0PSIwLjk5MjYiIHN0b3AtY29sb3I9IiMwOTA5MDkiLz4KPHN0b3Agb2Zmc2V0PSIxIi8+CjwvbGluZWFyR3JhZGllbnQ+CjxsaW5lYXJHcmFkaWVudCBpZD0icGFpbnQ0X2xpbmVhcl8xNjQ3XzE2MDYiIHgxPSI0Mi43NjYiIHkxPSIwIiB4Mj0iNDIuNzY2IiB5Mj0iMzA3LjIzOSIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgo8c3RvcCBzdG9wLWNvbG9yPSJ3aGl0ZSIvPgo8c3RvcCBvZmZzZXQ9IjAuMzcyNiIgc3RvcC1jb2xvcj0iI0ZERkRGRCIvPgo8c3RvcCBvZmZzZXQ9IjAuNTA2OSIgc3RvcC1jb2xvcj0iI0Y2RjZGNiIvPgo8c3RvcCBvZmZzZXQ9IjAuNjAyNiIgc3RvcC1jb2xvcj0iI0VCRUJFQiIvPgo8c3RvcCBvZmZzZXQ9IjAuNjgiIHN0b3AtY29sb3I9IiNEQURBREEiLz4KPHN0b3Agb2Zmc2V0PSIwLjc0NjMiIHN0b3AtY29sb3I9IiNDNEM0QzQiLz4KPHN0b3Agb2Zmc2V0PSIwLjgwNSIgc3RvcC1jb2xvcj0iI0E4QThBOCIvPgo8c3RvcCBvZmZzZXQ9IjAuODU4MSIgc3RvcC1jb2xvcj0iIzg4ODg4OCIvPgo8c3RvcCBvZmZzZXQ9IjAuOTA2OSIgc3RvcC1jb2xvcj0iIzYyNjI2MiIvPgo8c3RvcCBvZmZzZXQ9IjAuOTUyMyIgc3RvcC1jb2xvcj0iIzM3MzczNyIvPgo8c3RvcCBvZmZzZXQ9IjAuOTkyNiIgc3RvcC1jb2xvcj0iIzA5MDkwOSIvPgo8c3RvcCBvZmZzZXQ9IjEiLz4KPC9saW5lYXJHcmFkaWVudD4KPC9kZWZzPgo8L3N2Zz4K" alt="">
+      <input id="q" type="text" autocomplete="off"
+             role="combobox" aria-autocomplete="list" aria-controls="sug" aria-expanded="false">
+      <button class="mic-btn" id="mic" type="button" title="语音搜索" aria-label="语音搜索" hidden>
+        <!-- Bing 官网语音按钮 SVG（20×20 viewBox，取自 cn.bing.com 首页 mic_cont .b_icon） -->
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m16.379 11.694c-.458-.194-.983-.019-1.241.406-.252.416-.553.8-.895 1.142-.544.543-1.191.983-1.908 1.286-.717.304-1.504.472-2.335.472s-1.618-.168-2.335-.471-1.364-.743-1.908-1.286c-.342-.343-.644-.726-.895-1.142-.257-.425-.783-.6-1.24-.407-.552.233-.793.906-.484 1.42.338.563.744 1.081 1.205 1.543.723.722 1.584 1.308 2.542 1.714.664.28 1.375.467 2.115.56v2.069c0 .552.448 1 1 1s1-.448 1-1v-2.069c.74-.093 1.451-.279 2.114-.559h.001c.958-.406 1.819-.991 2.542-1.713l.001-.001c.461-.462.866-.979 1.205-1.542.308-.516.068-1.188-.484-1.422zm-6.379 1.306c2.209 0 4-1.791 4-4v-5c0-2.209-1.791-4-4-4s-4 1.791-4 4v5c0 2.209 1.791 4 4 4zm-2-9c0-1.103.897-2 2-2s2 .897 2 2v5c0 1.103-.897 2-2 2s-2-.897-2-2z"/></svg>
+      </button>
+      <button class="search-go" id="searchGo" type="button" title="搜索" aria-label="搜索" hidden>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.4"/><path d="m12.6 12.6 3.9 3.9"/></svg>
+      </button>
+      <ul class="sug" id="sug" role="listbox" aria-label="搜索建议" hidden></ul>
+    </form>
+
+    <div class="translate-result" id="translate-result" hidden>
+      <div class="tr-head">
+        <span id="tr-direction">中 → 英</span>
+        <button class="tr-copy" id="tr-copy" type="button">复制</button>
+      </div>
+      <div class="tr-text" id="tr-text" aria-live="polite"></div>
+    </div>
+
+    <div class="shortcuts" id="shortcuts" hidden></div>
+  </div>
+
+  <div class="shortcut-menu" id="shortcut-menu" hidden></div>
+
+  <div class="sc-modal" id="sc-modal" hidden>
+    <div class="sc-panel" role="dialog" aria-modal="true" aria-labelledby="sc-title">
+      <h2 class="sr-only" id="sc-title">添加快捷方式</h2>
+      <div class="sc-head">
+        <div class="sc-avatar" id="sc-avatar" role="button" tabindex="0" aria-label="更换图标"></div>
+        <input class="sc-name-input" id="sc-name" type="text" maxlength="40" autocomplete="off"
+               placeholder="快捷方式名称" aria-label="名称">
+      </div>
+
+      <div class="sc-icon-picker" id="sc-icon-picker" hidden>
+        <div class="sc-icon-label">图标来源</div>
+        <div class="sc-seg" id="sc-seg" role="radiogroup" aria-label="图标来源">
+          <button class="sc-seg-btn is-on" type="button" role="radio" aria-checked="true" data-mode="auto">自动获取</button>
+          <button class="sc-seg-btn" type="button" role="radio" aria-checked="false" data-mode="manual">手动输入</button>
+        </div>
+        <input class="sc-icon-url" id="sc-icon" type="text" autocomplete="off" placeholder="https://example.com/icon.png" hidden>
+        <div class="sc-icon-note" id="sc-icon-note">按网址自动获取图标</div>
+      </div>
+
+      <div class="sc-rows">
+        <label class="sc-row"><span>网址</span><input id="sc-url" type="text" autocomplete="off" placeholder="https://example.com"></label>
+        <label class="sc-row"><span>排序</span><input id="sc-order" type="number" step="1" autocomplete="off"></label>
+      </div>
+      <div class="sc-tip" id="sc-tip"></div>
+      <div class="sc-foot">
+        <div class="sc-foot-note">名称与地址会保存到书签，图标可不填，按网址自动获取。</div>
+      </div>
+      <div class="sc-actions">
+        <button type="button" class="danger" id="sc-delete" hidden>删除</button>
+        <button type="button" id="sc-cancel">取消</button>
+        <button type="button" class="primary" id="sc-save">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="voice-status" id="voice-status" hidden>
+    <div class="wave" aria-hidden="true"><i style="--h:20%;--c:#12bdcb;--d:-0.00s"></i><i style="--h:20%;--c:#15bace;--d:-0.11s"></i><i style="--h:20%;--c:#18b7d0;--d:-0.22s"></i><i style="--h:25%;--c:#1bb4d3;--d:-0.33s"></i><i style="--h:37%;--c:#1eb1d6;--d:-0.44s"></i><i style="--h:59%;--c:#22aed8;--d:-0.55s"></i><i style="--h:35%;--c:#25abdb;--d:-0.66s"></i><i style="--h:25%;--c:#28a8dd;--d:-0.00s"></i><i style="--h:25%;--c:#2ba5e0;--d:-0.11s"></i><i style="--h:43%;--c:#2ea2e3;--d:-0.22s"></i><i style="--h:69%;--c:#319fe5;--d:-0.33s"></i><i style="--h:100%;--c:#349ce8;--d:-0.44s"></i><i style="--h:69%;--c:#3799eb;--d:-0.55s"></i><i style="--h:37%;--c:#3a96ed;--d:-0.66s"></i><i style="--h:25%;--c:#3d93f0;--d:-0.00s"></i><i style="--h:35%;--c:#4190f2;--d:-0.11s"></i><i style="--h:25%;--c:#448df5;--d:-0.22s"></i><i style="--h:18%;--c:#478af8;--d:-0.33s"></i><i style="--h:18%;--c:#4a87fa;--d:-0.44s"></i><i style="--h:18%;--c:#4d84fd;--d:-0.55s"></i></div>
+    <span id="voice-state" aria-live="polite">正在聆听…</span>
+    <button class="perm-open" id="perm-open" type="button">打开设置</button>
+  </div>
+
+  <script src="engines.js"></script>
+  <script src="keys.js"></script>
+<script src="voice.js"></script>
+  <script src="newtab.js"></script>
+
+</body>
+</html>

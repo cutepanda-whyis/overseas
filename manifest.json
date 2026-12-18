@@ -1,0 +1,94 @@
+{
+  "manifest_version": 3,
+  "name": "Overseas",
+  "version": "1.0.0",
+  "description": "更清爽的新标签页体验。Fluent 设计，与 Windows、Edge 融为一体；内置 Prism，补上国内 Bing 缺失的 AI 概览，用你自己的模型生成。有更多增强功能等你发掘。",
+  "permissions": [
+    "bookmarks",
+    "favicon",
+    "declarativeNetRequestWithHostAccess",
+    "storage"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; img-src 'self' https: http: data:; connect-src 'self' https: http: wss:;"
+  },
+  "chrome_url_overrides": {
+    "newtab": "newtab.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://cn.bing.com/search*",
+        "https://www.bing.com/search*",
+        "https://global.bing.com/search*"
+      ],
+      "js": [
+        "prism-content.js"
+      ],
+      "css": [
+        "prism-content.css"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://*.quark.cn/*"
+      ],
+      "js": [
+        "extsearch-boot.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://microsoftedge.microsoft.com/addons/*"
+      ],
+      "js": [
+        "edge-store.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "background": {
+    "service_worker": "prism-background.js"
+  },
+  "options_ui": {
+    "page": "prism-options.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_popup": "prism-popup.html",
+    "default_title": "Overseas"
+  },
+  "host_permissions": [
+    "https://api.bing.com/*",
+    "https://index-translate.bilibili.com/*",
+    "https://sugs.m.sm.cn/*",
+    "https://sor.html5.qq.com/*",
+    "https://microsoftedge.microsoft.com/*",
+    "https://so.toutiao.com/*",
+    "https://so.douyin.com/*"
+  ],
+  "optional_host_permissions": [
+    "<all_urls>"
+  ],
+  "icons": {
+    "16": "icons/prism-16.png",
+    "32": "icons/prism-32.png",
+    "48": "icons/prism-48.png",
+    "128": "icons/prism-128.png"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "extsearch-main.js"
+      ],
+      "matches": [
+        "https://*.quark.cn/*"
+      ]
+    }
+  ]
+}

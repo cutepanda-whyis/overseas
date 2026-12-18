@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Overseas</title>
+<link rel="stylesheet" href="ui-tokens.css">
+<style>
+  /* 设计令牌统一在 ui-tokens.css；本文件不再定义颜色与间距常量。 */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    width: var(--ui-w-panel);
+    background: var(--ui-bg);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: var(--ui-fs-body); line-height: var(--ui-lh-body); font-weight: 400;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font-family: inherit; }
+
+  /* ---------- 页头 ---------- */
+  .head {
+    display: flex; align-items: center; gap: var(--ui-gap-inline);
+    padding: var(--ui-gap-card) var(--ui-gap-card) var(--ui-gap-title);
+    border-bottom: 1px solid var(--ui-stroke);
+  }
+  .mark { flex: none; width: var(--ui-icon-mark); height: var(--ui-icon-mark); display: block; }
+  .mark svg { display: block; width: 100%; height: 100%; }
+  .prism-mk-s1 { stop-color: var(--ui-mk-1); }
+  .prism-mk-s2 { stop-color: var(--ui-mk-2); }
+  .prism-mk-s3 { stop-color: var(--ui-mk-3); }
+  .prism-mk-mid { fill: var(--ui-mk-mid); }
+  .prism-mk-core { fill: var(--ui-mk-core); }
+  .head-text { min-width: 0; flex: 1; }
+  .head-name { font-size: var(--ui-fs-panel); line-height: var(--ui-lh-panel); font-weight: 600; letter-spacing: -.01em; }
+  /* 版本号与副标题同一基线，不再浮在标题右上 */
+  .head-sub {
+    display: flex; align-items: baseline; gap: var(--ui-gap-attach); margin-top: var(--ui-gap-tight);
+    font-size: var(--ui-fs-label); line-height: var(--ui-lh-label); color: var(--ui-text-2);
+  }
+  .head-sub .ver { margin-left: auto; flex: none; }
+
+  /* ---------- 顶级项：AI / Prism 同级，各自一张卡 ---------- */
+  .body { padding: var(--ui-gap-title) var(--ui-gap-card) var(--ui-gap-tight); }
+  .top-card {
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-stroke);
+    border-radius: var(--ui-radius-card);
+    overflow: hidden;
+  }
+  .top-card + .top-card { margin-top: var(--ui-gap-card-tight); }
+  .top-head { display: flex; align-items: center; gap: var(--ui-gap-inline); padding: var(--ui-gap-card) var(--ui-gap-card) var(--ui-gap-tight); }
+  .top-head.with-control { padding-bottom: var(--ui-gap-card); }
+  .top-head-text { flex: 1; min-width: 0; }
+  .top-name { font-size: var(--ui-fs-body); line-height: var(--ui-lh-body); font-weight: 600; }
+  .top-sub { font-size: var(--ui-fs-label); line-height: var(--ui-lh-label); color: var(--ui-text-2); margin-top: var(--ui-gap-tight); }
+  .top-meta { margin-left: auto; font-size: var(--ui-fs-label); line-height: var(--ui-lh-label); color: var(--ui-text-2); }
+  .top-meta.warn { color: var(--ui-danger); }
+  /* 只有从属项缩进一级；卡片下的主项行与标题同起点 */
+  .top-card .row.sub { padding-left: var(--ui-indent-sub); }
+
+  /* 设置行：左标题+描述，右控件（WinUI SettingsCard） */
+  .row {
+    display: flex; align-items: center; gap: var(--ui-gap-inline);
+    width: 100%;
+    padding: var(--ui-gap-title) var(--ui-gap-card);
+    background: transparent; border: 0; text-align: left;
+    color: inherit;
+  }
+  /* 卡片标题与内容之间统一一条线，两张卡结构语言一致 */
+  .top-head + .row { border-top: 1px solid var(--ui-stroke); padding-top: var(--ui-gap-title); }
+  .row + .row { border-top: 1px solid var(--ui-stroke); }
+  .row-text { flex: 1; min-width: 0; }
+  .row-title { font-size: var(--ui-fs-body); line-height: var(--ui-lh-body); font-weight: 400; }
+  .row-desc {
+    font-size: var(--ui-fs-label); line-height: var(--ui-lh-label); color: var(--ui-text-2); margin-top: var(--ui-gap-tight);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  button.row { cursor: pointer; transition: background-color .08s ease; }
+  button.row:hover { background: var(--ui-surface-hover); }
+  button.row:active { background: var(--ui-surface-press); }
+  button.row:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: -2px; }
+  /* 上级功能关闭时，从属项不可用 */
+  .row.is-disabled { opacity: .45; }
+  .row.is-disabled .toggle input { cursor: default; }
+  .chev { flex: none; width: var(--ui-icon-sm); height: var(--ui-icon-sm); color: var(--ui-text-2); }
+  .chev svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ---------- WinUI 3 ToggleSwitch：轨道 40×20，滑块 12 ---------- */
+  .toggle { position: relative; flex: none; display: inline-flex; width: 40px; height: 20px; }
+  .toggle input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .track {
+    position: absolute; inset: 0;
+    border: 1px solid var(--ui-text-2);
+    border-radius: 10px;
+    background: transparent;
+    transition: background-color .12s ease, border-color .12s ease;
+    pointer-events: none;
+  }
+  .thumb {
+    position: absolute; left: 3px; top: 3px;
+    width: 12px; height: 12px; border-radius: 50%;
+    background: var(--ui-text-2);
+    transition: transform .14s cubic-bezier(.4, 0, .2, 1), background-color .12s ease;
+  }
+  .toggle:hover .track { border-color: var(--ui-text); }
+  .toggle input:checked + .track { background: var(--ui-accent); border-color: var(--ui-accent); }
+  .toggle input:checked + .track .thumb { transform: translateX(20px); background: var(--ui-on-accent); }
+  .toggle input:checked:hover + .track { background: var(--ui-accent-hover); border-color: var(--ui-accent-hover); }
+  .toggle input:focus-visible + .track { outline: 2px solid var(--ui-text); outline-offset: 2px; }
+
+  /* ---------- 页脚 ---------- */
+  .foot { padding: var(--ui-gap-attach) var(--ui-gap-card) var(--ui-gap-card); }
+  .btn {
+    width: 100%; height: var(--ui-control-h);
+    display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid var(--ui-stroke-2);
+    border-radius: var(--ui-radius-control);
+    background: var(--ui-surface);
+    color: var(--ui-text);
+    font-size: var(--ui-fs-body); line-height: var(--ui-lh-body); font-weight: 400;
+    cursor: pointer;
+    transition: background-color .1s ease;
+  }
+  .btn:hover { background: var(--ui-surface-hover); }
+  .btn:active { background: var(--ui-surface-press); }
+  .btn:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+  /* 无消息时不占位，否则按钮下方会空出一条 */
+  .msg {
+    font-size: var(--ui-fs-label); line-height: var(--ui-lh-label); text-align: center; color: var(--ui-text-2);
+  }
+  .msg:empty { display: none; }
+  .msg:not(:empty) { margin-top: var(--ui-gap-attach); }
+  .msg.ok { color: var(--ui-ok); }
+  .msg.err { color: var(--ui-danger); }
+</style>
+</head>
+<body>
+  <header class="head">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 32 32"><defs><linearGradient id="ovBrandGrad" x1="0" y1="0" x2="1" y2="1"><stop class="prism-mk-s1" offset="0"/><stop class="prism-mk-s2" offset=".55"/><stop class="prism-mk-s3" offset="1"/></linearGradient></defs><path fill="url(#ovBrandGrad)" d="M1 5.6Q1 1 5.6 1H26.4Q31 1 31 5.6V26.4Q31 31 26.4 31H5.6Q1 31 1 26.4Z"/><path class="prism-mk-mid" d="M28.826 10.944Q 31.700 12.860 29.784 15.734L 21.056 28.826Q 19.140 31.700 16.266 29.784L 3.174 21.056Q 0.300 19.140 2.216 16.266L 10.944 3.174Q 12.860 0.300 15.734 2.216Z"/><path class="prism-mk-core" d="M26.171 18.195Q 27.174 20.601 24.767 21.603L 13.805 26.171Q 11.399 27.174 10.397 24.767L 5.829 13.805Q 4.826 11.399 7.233 10.397L 18.195 5.829Q 20.601 4.826 21.603 7.233Z"/></svg></span>
+    <div class="head-text">
+      <div class="head-name">Overseas</div>
+      <div class="head-sub"><span>新标签页 · AI 增强</span><span class="ver" id="ver"></span></div>
+    </div>
+  </header>
+
+  <div class="body">
+    <!-- 这里只放能当场开关的功能；需要配置的（模型接口等）一律去设置页 -->
+    <!-- Prism -->
+    <section class="top-card">
+      <div class="top-head with-control">
+        <div class="top-head-text">
+          <div class="top-name">Prism</div>
+          <div class="top-sub">在 Bing 搜索结果页展示 AI 概览</div>
+        </div>
+        <label class="toggle"><input type="checkbox" id="enabled" aria-label="Prism"><span class="track"><span class="thumb"></span></span></label>
+      </div>
+      <div class="row sub">
+        <div class="row-text">
+          <div class="row-title">深度概览</div>
+          <div class="row-desc">读取网页正文，补充概览信息</div>
+        </div>
+        <label class="toggle"><input type="checkbox" id="deepEnabled" aria-label="深度概览"><span class="track"><span class="thumb"></span></span></label>
+      </div>
+    </section>
+
+    <!-- 新标签页：能当场开关的显示项 -->
+    <section class="top-card">
+      <div class="top-head">
+        <div class="top-head-text"><div class="top-name">新标签页</div></div>
+      </div>
+      <div class="row">
+        <div class="row-text">
+          <div class="row-title">语音输入</div>
+          <div class="row-desc">搜索框显示麦克风，用语音填词</div>
+        </div>
+        <label class="toggle"><input type="checkbox" id="voiceEnabled" aria-label="语音输入"><span class="track"><span class="thumb"></span></span></label>
+      </div>
+      <div class="row">
+        <div class="row-text">
+          <div class="row-title">隐藏快捷方式</div>
+          <div class="row-desc">新标签页不显示书签快捷方式</div>
+        </div>
+        <label class="toggle"><input type="checkbox" id="hideShortcuts" aria-label="隐藏快捷方式"><span class="track"><span class="thumb"></span></span></label>
+      </div>
+    </section>
+
+    <!-- 增强功能：能当场开关的都放这里 -->
+    <section class="top-card">
+      <div class="top-head">
+        <div class="top-head-text"><div class="top-name">增强功能</div></div>
+      </div>
+      <div class="row">
+        <div class="row-text">
+          <div class="row-title">无感下载</div>
+          <div class="row-desc">商店「获取」替换为「复制链接」</div>
+        </div>
+        <label class="toggle"><input type="checkbox" id="edgeStoreInject" aria-label="无感下载"><span class="track"><span class="thumb"></span></span></label>
+      </div>
+      <div class="row">
+        <div class="row-text">
+          <div class="row-title">夸克免登录</div>
+          <div class="row-desc">隐藏夸克结果页的登录提示</div>
+        </div>
+        <label class="toggle"><input type="checkbox" id="quarkNoLogin" aria-label="夸克免登录"><span class="track"><span class="thumb"></span></span></label>
+      </div>
+      <div class="row">
+        <div class="row-text">
+          <div class="row-title">AI抖音免登录</div>
+          <div class="row-desc">跳过登录，直接查看 AI抖音结果</div>
+        </div>
+        <label class="toggle"><input type="checkbox" id="douyinNoLogin" aria-label="AI抖音免登录搜索"><span class="track"><span class="thumb"></span></span></label>
+      </div>
+    </section>
+  </div>
+
+  <div class="foot">
+    <button class="btn" id="openOptions" type="button">打开设置</button>
+    <div class="msg" id="msg" role="status"></div>
+  </div>
+
+  <script src="prism-popup.js"></script>
+</body>
+</html>

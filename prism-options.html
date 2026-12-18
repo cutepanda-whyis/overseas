@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overseas 设置</title>
+<link rel="stylesheet" href="ui-tokens.css">
+<style>
+  /* 设计令牌统一在 ui-tokens.css；本文件不再定义颜色与间距常量。 */
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: var(--ui-gap-page) var(--ui-gap-section) var(--ui-gap-page-bottom);
+    background: var(--ui-bg);
+    color: var(--ui-text);
+    font-family: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI",
+                 "Microsoft YaHei UI", "Noto Sans CJK SC", system-ui, sans-serif;
+    font-size: var(--ui-fs-body); line-height: var(--ui-lh-body);
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 800px; margin: 0 auto; }
+
+  /* ---------- 页头（插件自身） ---------- */
+  .topbar { display: flex; align-items: center; gap: var(--ui-gap-inline); margin-bottom: var(--ui-gap-section); }
+  .brand-mark { flex: none; width: var(--ui-icon-lg); height: var(--ui-icon-lg); display: block; }
+  .brand-mark svg { display: block; width: 100%; height: 100%; }
+  .prism-mk-s1 { stop-color: var(--ui-mk-1); }
+  .prism-mk-s2 { stop-color: var(--ui-mk-2); }
+  .prism-mk-s3 { stop-color: var(--ui-mk-3); }
+  .prism-mk-mid { fill: var(--ui-mk-mid); }
+  .prism-mk-core { fill: var(--ui-mk-core); }
+  h1 { font-size: var(--ui-fs-page); line-height: var(--ui-lh-page); font-weight: 600; margin: 0; letter-spacing: -.01em; }
+  .sub { color: var(--ui-text-2); margin: 0; font-size: var(--ui-fs-label); line-height: var(--ui-lh-label); }
+
+  /* ---------- 布局 ---------- */
+  .layout { display: flex; gap: var(--ui-gap-section); align-items: flex-start; }
+  nav.side {
+    flex: 0 0 144px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-stroke);
+    border-radius: var(--ui-radius-card);
+    padding: var(--ui-gap-attach);
+    position: sticky;
+    top: 32px;
+  }
+  nav.side a {
+    display: block;
+    position: relative;
+    padding: var(--ui-gap-attach) var(--ui-gap-inline) var(--ui-gap-attach) var(--ui-gap-card);
+    border-radius: var(--ui-radius-control);
+    color: var(--ui-text);
+    text-decoration: none;
+    font-size: var(--ui-fs-body); line-height: var(--ui-lh-body);
+    cursor: pointer;
+  }
+  nav.side a::before {
+    content: "";
+    position: absolute;
+    left: 5px; top: 50%;
+    width: 3px; height: 16px;
+    margin-top: -8px;
+    border-radius: 2px;
+    background: transparent;
+    transition: background-color .1s ease, height .1s ease, margin-top .1s ease;
+  }
+  nav.side a:hover { background: var(--ui-surface-muted); }
+  nav.side a.on { background: var(--ui-accent-soft); }
+  nav.side a.on:hover { background: var(--ui-accent-soft); }
+  nav.side a.on::before { background: var(--ui-accent); height: 20px; margin-top: -10px; }
+  nav.side a:focus-visible { outline: 2px solid var(--ui-text); outline-offset: -2px; }
+  nav.side .sep { height: 1px; margin: var(--ui-gap-attach); background: var(--ui-stroke); }
+
+  .panels { flex: 1; min-width: 0; }
+  section.page { display: none; }
+  section.page.on { display: block; }
+
+  .card {
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-stroke);
+    border-radius: var(--ui-radius-card);
+    padding: var(--ui-pad-card);
+    margin-bottom: var(--ui-gap-card);
+  }
+  .card h2 { font-size: var(--ui-fs-body); line-height: var(--ui-lh-body); font-weight: 600; margin: 0; }
+
+  /* 开关：与工具栏弹窗同一份实现（轨道 40×20，滑块 12），尺寸必须写在 .toggle 上 */
+  .toggle { position: relative; flex: none; display: inline-flex; width: 40px; height: 20px; }
+  .toggle input {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    margin: 0; opacity: 0; cursor: pointer;
+  }
+  .toggle .track {
+    position: absolute; inset: 0; border: 1px solid var(--ui-text-2); border-radius: 10px;
+    background: transparent; pointer-events: none;
+    transition: background-color .12s ease, border-color .12s ease;
+  }
+  .toggle .thumb {
+    position: absolute; left: 3px; top: 3px; width: 12px; height: 12px; border-radius: 50%;
+    background: var(--ui-text-2);
+    transition: transform .14s cubic-bezier(.4, 0, .2, 1), background-color .12s ease;
+  }
+  .toggle:hover .track { border-color: var(--ui-text); }
+  .toggle input:checked + .track { background: var(--ui-accent); border-color: var(--ui-accent); }
+  .toggle input:checked + .track .thumb { transform: translateX(20px); background: #fff; }
+  .toggle input:focus-visible + .track { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+
+  /* 开关行：标题与开关同一行，说明文字独占下一行 */
+  .row.switch { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ui-gap-attach); }
+  .row.switch > label:first-child { margin: 0; }
+  .row.switch .hint { flex: 0 0 100%; margin-top: var(--ui-gap-tight); }
+
+  /* 温馨提示 */
+  .modal {
+    position: fixed; inset: 0; z-index: 50;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0, 0, 0, .40); padding: var(--ui-gap-section);
+  }
+  .modal[hidden] { display: none; }
+  .modal-card {
+    width: min(460px, 100%); background: var(--ui-surface); border-radius: var(--ui-radius-card);
+    border: 1px solid var(--ui-stroke); padding: var(--ui-pad-card);
+    box-shadow: 0 16px 48px rgba(0, 0, 0, .18);
+  }
+  .modal-card h2 { font-size: var(--ui-fs-body); line-height: var(--ui-lh-body); font-weight: 600; margin: 0 0 var(--ui-gap-title); }
+  .modal-text { font-size: var(--ui-fs-caption); line-height: var(--ui-lh-caption); color: var(--ui-text-2); margin: 0; }
+  .modal-text + .modal-text { margin-top: var(--ui-gap-para); }
+  .modal-text code {
+    font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    font-size: var(--ui-fs-caption); padding: 1px 4px; border-radius: var(--ui-radius-control); background: var(--ui-bg);
+  }
+  .modal-code {
+    font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    font-size: var(--ui-fs-caption); line-height: var(--ui-lh-caption); color: var(--ui-text);
+    background: var(--ui-bg); border: 1px solid var(--ui-stroke); border-radius: var(--ui-radius-control);
+    padding: var(--ui-pad-row) var(--ui-pad-control); margin: var(--ui-gap-title) 0 var(--ui-gap-card); white-space: pre-wrap; word-break: break-all;
+  }
+  .modal-actions { display: flex; gap: var(--ui-gap-attach); justify-content: flex-end; }
+  /* 卡片内的次级说明块，用于从属机制（与字段用一条线分开） */
+  .sub-block { border-top: 1px solid var(--ui-stroke); margin-top: var(--ui-gap-block); padding-top: var(--ui-gap-card); }
+  /* 块标题比字段名高一级：同字号，但用主文字色，字段名是次级灰 */
+  .sub-block h3 {
+    font-size: var(--ui-fs-label); line-height: var(--ui-lh-label); font-weight: 600;
+    letter-spacing: .01em; color: var(--ui-text); margin: 0 0 var(--ui-gap-title);
+  }
+  /* 标题到说明 12px；说明之下用一条线把「说明区」与「字段区」分开 */
+  .lead {
+    color: var(--ui-text-2); font-size: var(--ui-fs-caption); line-height: var(--ui-lh-caption);
+    margin: var(--ui-gap-title) 0 var(--ui-gap-card);
+    padding-bottom: var(--ui-gap-card);
+    border-bottom: 1px solid var(--ui-stroke);
+  }
+  .row { margin-bottom: var(--ui-gap-block); }
+  .row:last-child { margin-bottom: 0; }
+  /* 标题到首块内容统一 12px：标题要统领整块，不能只贴住第一段 */
+  .card h2 + .note,
+  .card h2 + .kv,
+  .card h2 + .row { margin-top: var(--ui-gap-title); }
+  /* 列表首行上内边距归零，避免 12 + 10 叠加 */
+  .kv:first-of-type { padding-top: 0; }
+  /* 字段名降为 12px 小标签：与 14px 的卡片标题形成两级，不再靠间距硬撑 */
+  label {
+    display: block;
+    font-weight: 600; font-size: var(--ui-fs-label); line-height: var(--ui-lh-label);
+    letter-spacing: .01em;
+    color: var(--ui-text-2);
+    margin-bottom: var(--ui-gap-attach);
+  }
+  .hint { color: var(--ui-text-3); font-size: var(--ui-fs-caption); line-height: var(--ui-lh-caption); margin-top: var(--ui-gap-attach); }
+  input[type="text"], input[type="password"], input[type="number"], select {
+    width: 100%;
+    height: var(--ui-control-h);
+    padding: 0 var(--ui-pad-control);
+    border: 1px solid var(--ui-field-border);
+    border-bottom-color: var(--ui-field-border-strong);
+    border-radius: var(--ui-radius-control);
+    background: var(--ui-field-bg);
+    color: var(--ui-text);
+    font-family: inherit;
+    font-size: var(--ui-fs-body);
+    outline: none;
+    transition: border-color .1s ease, box-shadow .1s ease;
+  }
+  input:hover, select:hover { border-color: #b0b0b0; border-bottom-color: #6e6e6e; }
+  input:focus, select:focus {
+    border-color: var(--ui-accent);
+    border-bottom-color: var(--ui-accent);
+    box-shadow: 0 0 0 1px var(--ui-accent);
+  }
+  /* 下拉框换成 WinUI 的 chevron，去掉浏览器默认小三角 */
+  select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 32px;
+    background-image: url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5L6 8l3.5-3.5' fill='none' stroke='%235c5c5c' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    cursor: pointer;
+  }
+  @media (prefers-color-scheme: dark) {
+    select {
+      background-image: url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5L6 8l3.5-3.5' fill='none' stroke='%23cfcfcf' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    }
+  }
+  /* 输入框与次要按钮同一行 */
+  .field-row { display: flex; gap: var(--ui-gap-attach); align-items: center; }
+  .field-row input, .field-row select { flex: 1; min-width: 0; }
+  #modelCustom { margin-top: var(--ui-gap-attach); }
+  .field-row button { flex: none; }
+  /* 数字项只有一两位，撑满整行会让表单显得空旷 */
+  input[type="number"] { max-width: 96px; }
+  /* 面板里关闭的功能，设置页不出现 */
+  [hidden] { display: none !important; }
+
+  /* Edge 直链：输入框带前缀图标，结果是一块可读的文本卡 */
+  /* 图标是 flex 子项而不是绝对定位——绝对定位会被输入框的横向滚动盖住 */
+  .edge-input {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--ui-gap-attach);
+    height: var(--ui-control-h);
+    padding: 0 var(--ui-pad-control);
+    border: 1px solid var(--ui-field-border);
+    border-bottom-color: var(--ui-field-border-strong);
+    border-radius: var(--ui-radius-control);
+    background: var(--ui-field-bg);
+    transition: border-color .1s ease, box-shadow .1s ease;
+  }
+  .edge-input:hover { border-color: #b0b0b0; border-bottom-color: #6e6e6e; }
+  .edge-input:focus-within {
+    border-color: var(--ui-accent);
+    border-bottom-color: var(--ui-accent);
+    box-shadow: 0 0 0 1px var(--ui-accent);
+  }
+  .edge-input svg {
+    flex: none;
+    width: var(--ui-icon-sm); height: var(--ui-icon-sm);
+    fill: none; stroke: var(--ui-text-3); stroke-width: 1.3;
+    stroke-linecap: round; stroke-linejoin: round;
+  }
+  .edge-input input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .edge-input input:hover,
+  .edge-input input:focus { border: 0; box-shadow: none; }
+
+  /* 结果块紧跟在 .row 之后，间距由 .row 自己的 margin-bottom 提供 */
+  .edge-result {
+    margin-top: 0;
+    padding: var(--ui-pad-nested);
+    border: 1px solid var(--ui-stroke);
+    border-radius: var(--ui-radius-card);
+    background: var(--ui-surface-subtle);
+  }
+  .edge-result-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ui-gap-inline);
+    margin-bottom: var(--ui-gap-attach);
+  }
+  .edge-result-title {
+    font-size: var(--ui-fs-label); line-height: var(--ui-lh-label);
+    font-weight: 600;
+    letter-spacing: .01em;
+    color: var(--ui-text-2);
+  }
+  .edge-icon-btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px; height: var(--ui-icon-md);
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--ui-radius-control);
+    background: transparent;
+    color: var(--ui-text-2);
+    cursor: pointer;
+    transition: background-color .1s ease, color .1s ease;
+  }
+  .edge-icon-btn svg {
+    width: var(--ui-icon-sm); height: var(--ui-icon-sm);
+    fill: none; stroke: currentColor; stroke-width: 1.3;
+    stroke-linecap: round; stroke-linejoin: round;
+  }
+  .edge-icon-btn:hover { background: var(--ui-surface-muted); color: var(--ui-text); }
+  .edge-icon-btn.is-done { color: var(--ui-ok); background: rgba(16, 124, 16, .10); }
+  .edge-icon-btn:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
+  .edge-result-note {
+    margin-bottom: var(--ui-gap-attach);
+    font-size: var(--ui-fs-caption); line-height: var(--ui-lh-caption);
+    color: var(--ui-text-3);
+  }
+  .edge-result-url {
+    display: block;
+    width: 100%;
+    height: var(--ui-control-h);
+    padding: 0 var(--ui-pad-control);
+    border: 1px solid var(--ui-field-border);
+    border-bottom-color: var(--ui-field-border-strong);
+    border-radius: var(--ui-radius-control);
+    background: var(--ui-field-bg);
+    color: var(--ui-text);
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: var(--ui-fs-caption);
+    outline: 0;
+    transition: border-color .1s ease, box-shadow .1s ease;
+  }
+  .edge-result-url:hover { border-color: #b0b0b0; border-bottom-color: #6e6e6e; }
+  .edge-result-url:focus {
+    border-color: var(--ui-accent);
+    border-bottom-color: var(--ui-accent);
+    box-shadow: 0 0 0 1px var(--ui-accent);
+  }
+  .edge-result-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: var(--ui-gap-title);
+  }
+  .edge-switch {
+    height: var(--ui-control-h);
+    padding: 0 var(--ui-pad-button);
+    border: 1px solid var(--ui-field-border);
+    border-radius: var(--ui-radius-control);
+    background: var(--ui-field-bg);
+    color: var(--ui-text);
+    font-family: inherit;
+    font-size: var(--ui-fs-body);
+    cursor: pointer;
+    transition: background-color .1s ease, border-color .1s ease;
+  }
+  .edge-switch:hover { background: var(--ui-surface-muted); border-color: var(--ui-field-border-strong); }
+
+  /* 结果块收起时，上面那行就是末尾，margin-bottom 要归零，否则底部凭空多 20px */
+  .card .row:has(+ .edge-result[hidden]) { margin-bottom: 0; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ui-gap-block); }
+
+  .actions { display: flex; gap: var(--ui-gap-attach); flex-wrap: wrap; align-items: center; margin-top: var(--ui-gap-block); }
+  .status { font-size: var(--ui-fs-body); }
+  .status.ok { color: var(--ui-ok); }
+  .status.err { color: var(--ui-danger); }
+  /* 卡片内的操作行：与字段同一节奏，按钮与状态同一行 */
+  .card-actions { display: flex; align-items: center; gap: var(--ui-gap-attach); margin-top: var(--ui-gap-block); }
+  .card-actions button { flex: none; }
+  button {
+    height: var(--ui-control-h);
+    padding: 0 var(--ui-pad-button);
+    border: 1px solid var(--ui-field-border);
+    border-radius: var(--ui-radius-control);
+    background: var(--ui-field-bg);
+    color: var(--ui-text);
+    font-family: inherit;
+    font-size: var(--ui-fs-body);
+    cursor: pointer;
+    transition: background-color .1s ease, border-color .1s ease;
+  }
+  button:hover { background: var(--ui-surface-muted); border-color: var(--ui-field-border-strong); }
+  button:active { background: var(--ui-stroke); }
+  button:focus-visible { outline: 2px solid var(--ui-text); outline-offset: 2px; }
+  button.primary {
+    background: var(--ui-accent); border-color: var(--ui-accent);
+    color: var(--ui-on-accent);
+  }
+  button.primary:hover { background: var(--ui-accent-hover); border-color: var(--ui-accent-hover); }
+  button.primary:active { filter: brightness(.94); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+
+  .note { color: var(--ui-text-2); font-size: var(--ui-fs-caption); line-height: var(--ui-lh-caption); margin: 0; }
+  /* 并列的两条说明属于同一块，用轻分隔 8px；12px 会把第二句推成独立一块 */
+  .note + .note { margin-top: var(--ui-gap-para); }
+  code { background: var(--ui-surface-muted); padding: 1px 5px; border-radius: var(--ui-radius-control); font-size: var(--ui-fs-caption); }
+  .kv {
+    display: flex; justify-content: space-between; gap: var(--ui-gap-inline);
+    padding: var(--ui-pad-row) 0; border-bottom: 1px solid var(--ui-stroke); font-size: var(--ui-fs-body);
+  }
+  .kv:last-child { border-bottom: 0; padding-bottom: 0; }
+  .kv span:first-child { color: var(--ui-text-2); }
+  /* 导入用的 JSON 文本域：等宽、可纵向拉伸，其余令牌与普通输入框一致 */
+  textarea {
+    width: 100%;
+    min-height: 76px;
+    padding: var(--ui-gap-attach) var(--ui-pad-control);
+    border: 1px solid var(--ui-field-border);
+    border-bottom-color: var(--ui-field-border-strong);
+    border-radius: var(--ui-radius-control);
+    background: var(--ui-field-bg);
+    color: var(--ui-text);
+    font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    font-size: var(--ui-fs-caption);
+    line-height: var(--ui-lh-caption);
+    resize: vertical;
+    outline: none;
+  }
+  textarea:focus { border-color: var(--ui-accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <span class="brand-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="ovBrandGrad" x1="0" y1="0" x2="1" y2="1"><stop class="prism-mk-s1" offset="0" stop-color="#26418F"/><stop class="prism-mk-s2" offset=".55" stop-color="#3B5BB8"/><stop class="prism-mk-s3" offset="1" stop-color="#6E8DE8"/></linearGradient></defs><path fill="url(#ovBrandGrad)" d="M1 5.6Q1 1 5.6 1H26.4Q31 1 31 5.6V26.4Q31 31 26.4 31H5.6Q1 31 1 26.4Z"/><path class="prism-mk-mid" fill="#9BB2EC" d="M28.826 10.944Q 31.700 12.860 29.784 15.734L 21.056 28.826Q 19.140 31.700 16.266 29.784L 3.174 21.056Q 0.300 19.140 2.216 16.266L 10.944 3.174Q 12.860 0.300 15.734 2.216Z"/><path class="prism-mk-core" fill="#DCE5FC" d="M26.171 18.195Q 27.174 20.601 24.767 21.603L 13.805 26.171Q 11.399 27.174 10.397 24.767L 5.829 13.805Q 4.826 11.399 7.233 10.397L 18.195 5.829Q 20.601 4.826 21.603 7.233Z"/></svg></span>
+    <div>
+      <h1>Overseas</h1>
+      <p class="sub">新标签页 · AI 增强</p>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- 顶级项：AI（全局）与 Prism（功能）是同一层级 -->
+    <nav class="side" id="nav">
+      <a data-page="ai" class="on">AI</a>
+      <a data-page="prism" id="navPrism">Prism</a>
+      <a data-page="extsearch" id="navExt">增强功能</a>
+      <a data-page="newtab" id="navNewtab">新标签页</a>
+      <div class="sep"></div>
+      <a data-page="about">关于</a>
+    </nav>
+
+    <div class="panels">
+      <!-- ---------------- AI：全局模型配置 ---------------- -->
+      <section class="page on" data-page="ai">
+        <div class="card">
+          <h2>模型接口</h2>
+          <p class="lead">所有 AI 功能共用这份模型配置，修改后立即生效。</p>
+          <div class="row">
+            <label for="provider">供应商</label>
+            <select id="provider">
+              <option value="deepseek">DeepSeek</option>
+              <option value="openai">OpenAI</option>
+              <option value="lmstudio">LM Studio / Ollama</option>
+              <option value="custom">自定义</option>
+            </select>
+            <div class="hint">选择供应商后自动填入对应的 API 地址与模型，仍可手动修改。</div>
+          </div>
+          <div class="row">
+            <label for="endpoint">API 地址</label>
+            <input type="text" id="endpoint" spellcheck="false" placeholder="https://api.deepseek.com/v1/chat/completions">
+            <div class="hint">可填完整的对话端点，也可只填到 /v1，其余部分自动补全。</div>
+          </div>
+          <div class="row">
+            <label for="key">API Key</label>
+            <input type="password" id="key" spellcheck="false" autocomplete="off" placeholder="sk-...">
+            <div class="hint">仅保存在本机浏览器，不会上传到开发者服务器。</div>
+          </div>
+          <div class="row">
+            <label for="model">模型名称</label>
+            <div class="field-row">
+              <select id="model"></select>
+              <button type="button" id="loadModels">获取模型</button>
+            </div>
+            <input type="text" id="modelCustom" spellcheck="false" placeholder="输入模型名称" hidden>
+            <div class="hint" id="modelHint">填写地址和 API Key 后可自动获取模型列表，也可手动输入模型名称。</div>
+          </div>
+
+          <div class="card-actions">
+            <button type="button" id="test">测试连接</button>
+            <span class="status" id="status"></span>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="primary" id="save">保存</button>
+          <span class="status" id="statusSave"></span>
+        </div>
+      </section>
+
+      <!-- ---------------- Prism：功能自身 ---------------- -->
+      <section class="page" data-page="prism" id="pagePrism">
+        <div class="card">
+          <h2>基础选项</h2>
+          <p class="lead">在 Bing 搜索结果页顶部显示 AI 概览卡片，内容由上面配置的模型生成。</p>
+          <div class="row">
+            <label for="maxPoints">最多要点数</label>
+            <input type="number" id="maxPoints" min="2" max="10" step="1">
+            <div class="hint">概览卡片显示的要点数量，2–10 条，默认 6 条。</div>
+          </div>
+        </div>
+
+        <div class="card" id="cardDeep">
+          <h2>深度概览</h2>
+          <p class="lead">除搜索结果摘要外，还会读取候选网页的正文，用更完整的内容生成要点。</p>
+          <div class="row">
+            <label for="fetchProvider">供应商</label>
+            <select id="fetchProvider">
+              <option value="deepseek">DeepSeek</option>
+              <option value="anysearch">AnySearch</option>
+            </select>
+            <div class="hint" id="fetchProviderHint">按成功调用计费，$0.75 / 1000 次，费用计入 DeepSeek 账户。</div>
+          </div>
+          <div class="row" id="rowFetchKey">
+            <label for="fetchKey">API Key</label>
+            <input type="password" id="fetchKey" spellcheck="false" autocomplete="off" placeholder="填写 DeepSeek 的 API Key">
+          </div>
+          <div class="row" id="rowAnyKey">
+            <label for="anysearchKey">API Key</label>
+            <input type="password" id="anysearchKey" spellcheck="false" autocomplete="off" placeholder="留空则匿名调用">
+          </div>
+          <div class="row">
+            <label for="deepCount">网页数量</label>
+            <input type="number" id="deepCount" min="1" max="5" step="1">
+            <div class="hint">每次概览读取的网页数量，1–5 个，默认 3 个。</div>
+          </div>
+          <div class="card-actions">
+            <button type="button" id="fetchTest">测试连接</button>
+            <span class="status" id="fetchStatus"></span>
+          </div>
+          <div class="sub-block">
+            <h3>来源筛选</h3>
+            <p class="note">候选网页自动去重，优先选择内容差异较大的来源；个别页面读取失败不影响整体。</p>
+          </div>
+        </div>
+
+
+
+        <div class="actions">
+          <button class="primary" id="saveSi">保存</button>
+          <span class="status" id="statusSi"></span>
+        </div>
+      </section>
+
+      <!-- ---------------- 增强功能 ---------------- -->
+      <section class="page" data-page="extsearch" id="pageExt">
+        <div class="card">
+          <h2>夸克搜索</h2>
+          <div class="row switch">
+            <label for="quarkNoLogin">免登录搜索</label>
+            <label class="toggle">
+              <input type="checkbox" id="quarkNoLogin" aria-label="免登录搜索">
+              <span class="track"><span class="thumb"></span></span>
+            </label>
+            <div class="hint">在夸克搜索结果页隐藏登录提示，已加载的结果可直接查看和翻页。</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>AI抖音</h2>
+          <div class="row switch">
+            <label for="douyinNoLogin">免登录搜索</label>
+            <label class="toggle">
+              <input type="checkbox" id="douyinNoLogin" aria-label="AI抖音免登录搜索">
+              <span class="track"><span class="thumb"></span></span>
+            </label>
+            <div class="hint">在 AI抖音搜索结果页跳过登录流程，未登录也能直接查看综合、视频、直播等分类结果。</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Edge 商店</h2>
+          <div class="row switch">
+            <label for="edgeStoreInject">无感下载</label>
+            <label class="toggle">
+              <input type="checkbox" id="edgeStoreInject" aria-label="无感下载">
+              <span class="track"><span class="thumb"></span></span>
+            </label>
+            <div class="hint">该功能会介入 Edge 商店页面，将原「获取」按钮替换为可直接操作的功能，例如「复制链接」等。</div>
+          </div>
+          <div class="row">
+            <label for="edgeId">加载项 ID 或商店链接</label>
+            <div class="field-row">
+              <div class="edge-input">
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M6.5 9.5a2.5 2.5 0 0 0 3.5 0l2-2a2.5 2.5 0 0 0-3.5-3.5l-1 1"/>
+                  <path d="M9.5 6.5a2.5 2.5 0 0 0-3.5 0l-2 2a2.5 2.5 0 0 0 3.5 3.5l1-1"/>
+                </svg>
+                <input type="text" id="edgeId" autocomplete="off" spellcheck="false"
+                       placeholder="粘贴商店链接，或 32 位加载项 ID">
+              </div>
+              <button type="button" id="edgeBuild">生成</button>
+            </div>
+            <div class="hint">在非 Edge 浏览器中，填入加载项 ID 或商店链接即可生成官方 CRX 直链，可直接下载或交给下载工具。</div>
+          </div>
+
+          <div class="edge-result" id="edgeOutRow" hidden>
+            <div class="edge-result-head">
+              <span class="edge-result-title">链接详情</span>
+              <button type="button" class="edge-icon-btn" id="edgeCopy" title="复制" aria-label="复制">
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <rect x="5.5" y="5.5" width="8" height="8" rx="2"/>
+                  <path d="M10.5 3.5H4a1.5 1.5 0 0 0-1.5 1.5v6.5"/>
+                </svg>
+              </button>
+            </div>
+            <div class="edge-result-note" id="edgeNote">上方为官方 CRX 直链，可直接复制，也可切换为命令行下载。</div>
+            <input class="edge-result-url" id="edgeOut" type="text" readonly spellcheck="false">
+            <div class="edge-result-actions">
+              <button type="button" class="edge-switch" id="edgeSwitch">切换为 curl</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------- 新标签页 ---------------- -->
+      <section class="page" data-page="newtab" id="pageNewtab">
+        <div class="card">
+          <h2>搜索框</h2>
+          <div class="row">
+            <label for="newtabEngine">搜索引擎</label>
+            <select id="newtabEngine"></select>
+            <div class="hint" id="newtabEngineHint">决定搜索请求发往哪个引擎，分类项随引擎变化。</div>
+          </div>
+          <div class="row">
+            <label for="newtabSuggest">联想来源</label>
+            <select id="newtabSuggest"></select>
+            <div class="hint">决定输入时的下拉建议来自哪个服务，可以与搜索引擎不同。</div>
+          </div>
+        </div>
+
+        <div class="card" id="cardShortcuts">
+          <h2>快捷方式</h2>
+          <div class="row switch">
+            <label for="hideShortcuts">隐藏快捷方式</label>
+            <label class="toggle">
+              <input type="checkbox" id="hideShortcuts" aria-label="隐藏快捷方式">
+              <span class="track"><span class="thumb"></span></span>
+            </label>
+            <div class="hint">新标签页不再显示搜索框下方的书签快捷方式，书签本身不受影响。隐藏后此板块不再显示，可在工具栏面板恢复。</div>
+          </div>
+        </div>
+
+        <div class="card" id="cardVoice">
+          <h2>语音输入</h2>
+          <p class="lead">把语音转成文字填入搜索框，识别服务可自行选择。</p>
+          <div class="row">
+            <label for="voiceProvider">识别服务</label>
+            <select id="voiceProvider"></select>
+          </div>
+          <div class="row">
+            <label for="voiceKey">API Key</label>
+            <input type="password" id="voiceKey" spellcheck="false" autocomplete="off" placeholder="填写该服务的 API Key">
+            <div class="hint" id="voiceKeyHint">仅保存在本机。</div>
+          </div>
+          <div class="row" id="voiceCustomRow" hidden>
+            <label for="voiceCustom">自定义配置</label>
+            <textarea id="voiceCustom" spellcheck="false" placeholder='[{"id":"my-asr","label":"语音","kind":"multipart","endpoint":"https://a.b/asr"}]'></textarea>
+            <div class="hint">粘贴 JSON 后点导入。</div>
+          </div>
+          <div class="card-actions">
+            <button type="button" id="voiceTest">测试连接</button>
+            <button type="button" id="voiceImport" hidden>导入</button>
+            <button type="button" id="voiceDelete" hidden>删除</button>
+            <span class="status" id="voiceImportStatus"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------- 关于 ---------------- -->
+      <section class="page" data-page="about">
+        <div class="card">
+          <h2>关于</h2>
+          <div class="kv"><span>名称</span><span>Overseas</span></div>
+          <div class="kv"><span>开发者</span><span>Pro Max S Ultra</span></div>
+          <div class="kv"><span>版本</span><span id="extVersion">—</span></div>
+        </div>
+        <div class="card">
+          <h2>说明</h2>
+          <p class="note">模型接口支持任意 OpenAI 兼容服务，内置 DeepSeek、OpenAI、LM Studio / Ollama 预设。</p>
+          <p class="note">Prism 是 Overseas 内置的 AI 概览功能，在 Bing 搜索结果页顶部生成要点摘要。</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+<div class="modal" id="adblockModal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="adblockTitle" aria-describedby="adblockDesc">
+    <h2 id="adblockTitle">翻页被拦截？</h2>
+    <p class="modal-text" id="adblockDesc">广告拦截器可能拦截夸克登录校验所需的脚本，表现为第一页正常、后续无法翻页。</p>
+    <p class="modal-text">请在广告拦截器中放行以下规则：</p>
+    <pre class="modal-code" id="adblockRules">@@||px.effirst.com^$domain=quark.cn
+@@||g.alicdn.com^$domain=quark.cn
+@@||log.m.sm.cn^$domain=quark.cn</pre>
+    <div class="modal-actions">
+      <button type="button" class="btn" id="copyRules">复制规则</button>
+      <button type="button" class="btn primary" id="closeModal">关闭</button>
+    </div>
+  </div>
+</div>
+
+<script src="engines.js"></script>
+<script src="keys.js"></script>
+<script src="voice.js"></script>
+<script src="prism-options.js"></script>
+</body>
+</html>

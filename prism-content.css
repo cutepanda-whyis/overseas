@@ -1,0 +1,306 @@
+/* Search Intelligence — 注入到 Bing 搜索结果页的 AI 概览卡片
+ * 容器复用 Bing 原生 .b_ans.b_topborder，内部外观按原生 Copilot Answer 规格定制。
+ * 背景规格取自原生截图逐像素取样（research/bing-serp/visual/copilot-answer-new.png）：
+ *  - 上部（标签+正文）是「顶部中心椭圆辉光」：顶部中央 #f3f5ff，向四周衰减到纯白；
+ *  - 无外边框、无描边阴影，卡片边界就是辉光本身的消散；
+ *  - 来源区在白色底上，来源卡 #f1f3ff 实色、无描边；
+ *  - 主色（角标/链接）为靛蓝 #3451b5 系（取样主色 #3050b0）。 */
+#b_results > li.prism-card.b_ans.b_topborder {
+  --prism-text: #1b1b23;
+  --prism-text-2: #5c5c6b;
+  --prism-muted: #808090;
+  --prism-link: #3451b5;
+  --prism-card-bg: #f1f3ff;
+  --prism-glow: radial-gradient(ellipse 120% 100% at 55% 0%, #f3f5ff 0%, #f7f9ff 40%, #ffffff 78%);
+  --prism-stroke: #e4e6f2;
+  --prism-chip: #e9ecf9;
+  /* 引用角标 hover：底色加深成主色实底，文字转白，形成明确反转 */
+  --prism-cite-hover-bg: #2b429c;
+  --prism-cite-hover-fg: #ffffff;
+  /* 标识：勾股剖分三层嵌套 —— 外方渐变 / 中层 / 最内窗口 */
+  --prism-mk-1: #26418F;
+  --prism-mk-2: #3B5BB8;
+  --prism-mk-3: #6E8DE8;
+  --prism-mk-mid: #9BB2EC;
+  --prism-mk-core: #DCE5FC;
+  position: relative;
+  padding: 0;
+  /* margin-top 12px = Bing 原生 .b_ans.b_topborder 的节奏（与相关搜索等模块对齐）。
+   * 不能写 0：上一模块（如原生总结 b_subModule）自带 border-bottom 分界线，
+   * margin-top 为 0 时这条线会紧贴卡片顶部，视觉上近乎重叠。 */
+  margin: 12px 0;
+  border: 0;
+  border-radius: 6px;
+  box-shadow: none;
+  background: transparent;
+  color: var(--prism-text);
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  #b_results > li.prism-card.b_ans.b_topborder {
+    --prism-text: #f0f0f5;
+    --prism-text-2: #c2c2cf;
+    --prism-muted: #9696a6;
+    --prism-link: #93b4ff;
+    --prism-card-bg: #2c2d3f;
+    --prism-glow: radial-gradient(ellipse 120% 100% at 55% 0%, #2e2f45 0%, #2b2b3a 40%, rgba(43, 43, 51, 0) 78%);
+    --prism-stroke: #41414f;
+    --prism-chip: #393b58;
+    /* 暗色：hover 改用亮蓝实底 + 深墨字（原「#93b4ff 底 + 白字」对比仅约 2:1，几乎看不出） */
+    --prism-cite-hover-bg: #93b4ff;
+    --prism-cite-hover-fg: #0d1226;
+    /* 暗色：整体提亮，窗口色压到接近卡片底 */
+    --prism-mk-1: #3E5FBE;
+    --prism-mk-2: #5B7BD8;
+    --prism-mk-3: #7D96DA;
+    --prism-mk-mid: #A6BCEE;
+    --prism-mk-core: #3B4470;
+  }
+}
+
+/* 上部辉光块：标签 + 正文 */
+.prism-card .prism-upper {
+  background: var(--prism-glow);
+  border-radius: 6px;
+}
+
+.prism-card .prism-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 10px 16px 2px;
+}
+.prism-card .prism-mark {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+/* 定稿标识（v5.2.4）：三层圆角矩形，内两层各顺时针 33.69°，四角切在上一层边上、留 0.45 发丝缝。
+ * plate 对角渐变（左上深 → 右下浅）；中层比外方亮、内核是接近卡片底色的浅靛蓝「窗口」，
+ * 三层读作「板 → 衬 → 窗」。几何数值的唯一权威是 docs/UI-BASELINE.md §8，
+ * 改尺寸必须边长与圆角一起重解（缝 ≈ 0.333 × 圆角半径）。 */
+.prism-card .prism-mark svg { display: block; width: 100%; height: 100%; }
+.prism-card .prism-mark .prism-mk-s1 { stop-color: var(--prism-mk-1); }
+.prism-card .prism-mark .prism-mk-s2 { stop-color: var(--prism-mk-2); }
+.prism-card .prism-mark .prism-mk-s3 { stop-color: var(--prism-mk-3); }
+.prism-card .prism-mark .prism-mk-mid { fill: var(--prism-mk-mid); }
+.prism-card .prism-mark .prism-mk-core { fill: var(--prism-mk-core); }
+
+/* 加载态的齿轮动效（方案 A：中层顺时针、内核逆时针，1:1 等速，90°/0.6s = 2.4s 一圈）。
+ * 只在「正在生成概览…」这段时间转：卡片拿到 is-loading 才挂动画，出结果/报错立刻回到定稿姿态。
+ * transform-box: view-box 是必需的——不写的话 16px 会按 CSS px 解释，旋转轴跑到图标左下角。
+ * 静止帧与静态定稿逐像素一致（旋转从 0° 起，烘焙在 path 里的 33.69°/67.38° 原样保留）。 */
+.prism-card.is-loading .prism-mark .prism-mk-mid,
+.prism-card.is-loading .prism-mark .prism-mk-core {
+  transform-box: view-box;
+  transform-origin: 16px 16px;
+}
+.prism-card.is-loading .prism-mark .prism-mk-mid { animation: prism-mk-gear .6s linear infinite; }
+.prism-card.is-loading .prism-mark .prism-mk-core { animation: prism-mk-gear-rev .6s linear infinite; }
+@keyframes prism-mk-gear { to { transform: rotate(90deg); } }
+@keyframes prism-mk-gear-rev { to { transform: rotate(-90deg); } }
+
+/* 标识自己在转时，状态行的小圆环是多余的第二个加载指示，收起来；
+ * 用户禁用动效时（reduced-motion）把圆环放回来，保证「还在忙」这件事仍有可见信号。 */
+.prism-card.is-loading .prism-status .prism-spinner { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .prism-card.is-loading .prism-mark .prism-mk-mid,
+  .prism-card.is-loading .prism-mark .prism-mk-core { animation: none; }
+  .prism-card.is-loading .prism-status .prism-spinner { display: block; }
+}
+.prism-card .prism-title {
+  flex: none;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  color: var(--prism-text);
+}
+.prism-card .prism-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.prism-card .prism-act {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--prism-muted);
+  cursor: pointer;
+  padding: 0;
+}
+.prism-card .prism-act svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.prism-card .prism-act:hover { background: rgba(120, 120, 180, .12); color: var(--prism-text); }
+.prism-card .prism-act.on { color: var(--prism-link); }
+
+.prism-card .prism-body { padding: 8px 16px 16px; }
+.prism-card .prism-intro { margin: 0 0 10px; font-size: 14px; line-height: 1.55; color: var(--prism-text); }
+.prism-card .prism-points { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.6; color: var(--prism-text); }
+.prism-card .prism-points li { margin: 5px 0; list-style-type: disc; }
+.prism-card .prism-points li::marker { color: var(--prism-text); }
+.prism-card .prism-term { font-weight: 600; }
+.prism-card .prism-sep { font-weight: 600; }
+.prism-card .prism-cites { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: 1px; }
+/* 注意：Bing 自带 `#b_results>li a{color:var(--hws)}`（特异度 1,1,1），
+ * 会接管卡片内所有链接的文字色——角标原本的 `color` 因此从未生效，暗色下
+ * 悬停就成了「浅蓝底 + 浅蓝字」。卡片内链接级规则一律用
+ * `#b_results > li.prism-card …`（1,2,1 起）并加 !important 锁定。 */
+#b_results > li.prism-card .prism-cite {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 7px;
+  background: var(--prism-chip);
+  color: var(--prism-link) !important;
+  -webkit-text-fill-color: var(--prism-link) !important;
+  font-size: 12px;
+  line-height: 1;
+  text-decoration: none;
+  transition: background-color .12s ease, color .12s ease, box-shadow .12s ease;
+}
+#b_results > li.prism-card .prism-cite svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#b_results > li.prism-card .prism-cite:hover,
+#b_results > li.prism-card .prism-cite:focus-visible {
+  background: var(--prism-cite-hover-bg) !important;
+  color: var(--prism-cite-hover-fg) !important;
+  -webkit-text-fill-color: var(--prism-cite-hover-fg) !important;
+  box-shadow: 0 0 0 2px rgba(52, 81, 181, .18);
+  outline: none;
+}
+#b_results > li.prism-card .prism-cite:active { box-shadow: 0 0 0 2px rgba(52, 81, 181, .3); }
+
+/* 来源区：白色底（辉光之外） */
+.prism-card .prism-lower { background: transparent; border-radius: 0 0 6px 6px; padding: 0 16px 16px; }
+.prism-card .prism-sources-title { margin: 4px 0 8px; font-size: 15px; font-weight: 600; color: var(--prism-text); }
+/* 深度概览的状态后缀：成功低调，失败要能看见（不能静默降级） */
+.prism-card .prism-deep-ok { font-weight: 400; color: var(--prism-text-2); }
+.prism-card .prism-deep-warn { font-weight: 400; color: #a8541a; }
+@media (prefers-color-scheme: dark) {
+  .prism-card .prism-deep-warn { color: #e0a458; }
+}
+.prism-card .prism-sources {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+#b_results > li.prism-card .prism-source {
+  /* 收起态：可见的 2 张卡均分整行，与末尾 88px 的「+N more」块一起铺满
+   * （原生 Copilot 就是这样，卡宽随容器变，不是固定 236px） */
+  flex: 1 1 0;
+  min-width: 200px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--prism-card-bg);
+  color: var(--prism-text) !important;
+  text-decoration: none;
+  display: block;
+}
+.prism-card .prism-source:hover { filter: brightness(.97); }
+.prism-card .prism-source-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--prism-link);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+.prism-card .prism-source-url {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--prism-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.prism-card .prism-source-favicon { flex: none; width: 13px; height: 13px; border-radius: 3px; }
+/* 「+N more」：贴原生 Copilot —— 来源条末尾的一张卡片块，
+ * 与来源卡同高、同底、同圆角，文字居中（不是标题行右侧的文字链接） */
+#b_results > li.prism-card .prism-source-more {
+  flex: 0 0 88px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  padding: 0 8px;
+  margin: 0;
+  border-radius: 10px;
+  background: var(--prism-card-bg);
+  color: var(--prism-link) !important;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  text-decoration: none;
+  appearance: none;
+  white-space: nowrap;
+}
+#b_results > li.prism-card .prism-source-more:hover { filter: brightness(.97); }
+#b_results > li.prism-card .prism-source-more:focus-visible { outline: 2px solid var(--prism-link); outline-offset: 1px; }
+/* 展开态：来源条改网格铺满（列宽对齐收起态 236px 卡宽），全部来源一次看全；
+ * 「收起」保留卡片位但退成透明文字，免得被当成又一张来源 */
+.prism-card .prism-sources.is-open {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  overflow: visible;
+  align-items: stretch;
+}
+.prism-card .prism-sources.is-open .prism-source { flex: none; }
+#b_results > li.prism-card .prism-sources.is-open .prism-source-more {
+  flex: none;
+  justify-self: start;
+  padding: 0 4px;
+  background: transparent;
+}
+
+.prism-card .prism-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  color: var(--prism-text-2);
+  padding: 6px 0;
+}
+.prism-card .prism-spinner {
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--prism-chip);
+  border-top-color: var(--prism-link);
+  border-radius: 50%;
+  animation: prism-spin .8s linear infinite;
+}
+@keyframes prism-spin { to { transform: rotate(360deg); } }
+.prism-card .prism-status.err { color: #b3263b; }
+.prism-card .prism-status .prism-retry {
+  margin-left: auto;
+  border: 1px solid var(--prism-stroke);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--prism-text-2);
+  font-size: 12px;
+  padding: 3px 9px;
+  cursor: pointer;
+}
+
+@media (max-width: 720px) {
+  .prism-card .prism-body { padding: 8px 12px 14px; }
+  .prism-card .prism-lower { padding: 0 12px 14px; }
+  .prism-card .prism-source { min-width: 150px; }
+}
+

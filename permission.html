@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>麦克风授权 · Overseas</title>
+<link rel="stylesheet" href="ui-tokens.css">
+<style>
+  /* 设计令牌统一在 ui-tokens.css；本文件不再定义颜色与间距常量。 */
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--ui-bg);
+    color: var(--ui-text);
+    font-family: var(--ui-font);
+    font-size: var(--ui-fs-body);
+    line-height: var(--ui-lh-body);
+    -webkit-font-smoothing: antialiased;
+  }
+  .card {
+    width: min(480px, 86vw);
+    padding: var(--ui-gap-section);
+    border-radius: var(--ui-radius-card);
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-stroke);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .06), 0 0 1px rgba(0, 0, 0, .05);
+    text-align: center;
+  }
+  h1 {
+    font-size: var(--ui-fs-page); line-height: var(--ui-lh-page);
+    font-weight: 600; letter-spacing: -.01em;
+    margin: 0 0 var(--ui-gap-title);
+  }
+  p {
+    font-size: var(--ui-fs-body); line-height: var(--ui-lh-body);
+    color: var(--ui-text-2);
+    margin: 0 0 var(--ui-gap-section);
+  }
+  button {
+    height: var(--ui-control-h);
+    padding: 0 var(--ui-pad-button);
+    border: 1px solid transparent;
+    border-radius: var(--ui-radius-control);
+    background: var(--ui-accent);
+    color: var(--ui-on-accent);
+    font-family: inherit;
+    font-size: var(--ui-fs-body);
+    cursor: pointer;
+    transition: background-color .1s ease;
+  }
+  button:hover { background: var(--ui-accent-hover); }
+  button:disabled { opacity: .6; cursor: default; }
+  #msg {
+    margin-top: var(--ui-gap-card);
+    font-size: var(--ui-fs-caption); line-height: var(--ui-lh-caption);
+    color: var(--ui-ok);
+    min-height: var(--ui-lh-caption);
+  }
+  @media (prefers-color-scheme: dark) {
+    .card {
+      background: var(--ui-surface);
+      border-color: var(--ui-stroke);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, .30), 0 0 1px rgba(0, 0, 0, .34);
+    }
+    p { color: var(--ui-text-2); }
+    button { background: var(--ui-accent); color: var(--ui-on-accent); }
+    button:hover { background: var(--ui-accent-hover); }
+    #msg { color: var(--ui-ok); }
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>需要麦克风权限</h1>
+    <p>语音搜索需要麦克风权限。点击下方按钮，在浏览器弹窗中允许访问。</p>
+    <button id="grant" type="button">允许麦克风</button>
+    <div id="msg"></div>
+  </div>
+  <script src="permission.js"></script>
+</body>
+</html>
