@@ -2166,6 +2166,20 @@ t('modelConfigProblem：缺项按顺序给出可执行文案', function () {
   eq(prism.insecureRemoteEndpoint('http://api.example.com/v1'), true, '公网 http 标记为不安全');
 });
 
+t('清单语言：默认语言为简体中文，名称与描述走本地化消息', function () {
+  var M = JSON.parse(readExt('manifest.json'));
+  eq(M.default_locale, 'zh_CN', '默认语言声明为 zh_CN');
+  eq(M.name, '__MSG_extName__', '名称引用本地化消息');
+  eq(M.description, '__MSG_extDescription__', '描述引用本地化消息');
+  eq(M.action && M.action.default_title, '__MSG_extName__', '工具栏标题引用本地化消息');
+  var dirs = require('fs').readdirSync(require('path').join(__dirname, '..', '_locales'));
+  eq(dirs.join(','), 'zh_CN', '仅声明简体中文语言包');
+  var msgs = JSON.parse(readExt('_locales/zh_CN/messages.json'));
+  eq(msgs.extName && msgs.extName.message, 'Overseas', 'extName 消息存在');
+  ok(msgs.extDescription && msgs.extDescription.message.length > 0, 'extDescription 消息存在');
+  ok(msgs.extDescription.message.length <= 132, '描述不超过 132 字符');
+});
+
 t('安全加固：书签协议、后台 sender、DNR 作用域与 Edge ID', function () {
   var N = readExt('newtab.js');
   var B = readExt('prism-background.js');
