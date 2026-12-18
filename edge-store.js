@@ -92,7 +92,7 @@
     }
   }
 
-  // ---------- 划掉「与你的浏览器不兼容」，旁边补「已绕过」 ----------
+  // ---------- 划掉「与你的浏览器不兼容」，旁边补「通过Overseas取得支持」 ----------
   var NOTE_TAG = 'data-crx-note';
   function patchIncompatible() {
     var nodes = document.querySelectorAll('.incompatible[slot="label"], .incompatible');
@@ -108,9 +108,9 @@
       if (host.querySelector('[' + NOTE_TAG + ']')) continue;
       var note = document.createElement('span');
       note.setAttribute(NOTE_TAG, '1');
-      note.textContent = ' 已绕过';
+      note.textContent = ' 通过Overseas取得支持';
       note.style.cssText = 'color:#107c10;font-size:10px;line-height:14px;'
-        + 'margin-inline-start:6px;white-space:nowrap;';
+        + 'margin-inline-start:6px;white-space:normal;';
       host.appendChild(note);
     }
   }
