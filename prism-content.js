@@ -21,12 +21,28 @@
     return el ? String(el.textContent || '').replace(/\s+/g, ' ').trim() : '';
   }
 
+  /* 链接与图标只放行 http(s)：来源 URL 来自页面 DOM，不把 javascript: / data: 直接绑到锚点或 img */
+  function safeUrl(u) {
+    var raw = String(u || '').trim();
+    if (!raw) return '';
+    try {
+      var base = (typeof location !== 'undefined' && location.href) || undefined;
+      var x = new URL(raw, base);
+      return (x.protocol === 'https:' || x.protocol === 'http:') ? x.href : '';
+    } catch (e) { return ''; }
+  }
+  function safeLink(u) { return safeUrl(u) || '#'; }
+
   function faviconOf(li, url) {
     var img = li.querySelector('.b_attribution img, cite img, img[src*="favicon"]');
-    if (img && img.getAttribute('src')) return img.getAttribute('src');
+    if (img && img.getAttribute('src')) {
+      var src = safeUrl(img.getAttribute('src'));
+      if (src) return src;
+    }
     try {
       // 国内版补全体验：不用 Google favicon 服务（国内不可达），直接取来源站点自身图标
-      return new URL(url).origin + '/favicon.ico';
+      var u = new URL(url);
+      return /^https?:$/.test(u.protocol) ? u.origin + '/favicon.ico' : '';
     } catch (e) { return ''; }
   }
 
@@ -38,9 +54,9 @@
       var li = nodes[i];
       var a = li.querySelector('h2 a');
       if (!a) continue;
-      var url = a.href || '';
+      var url = safeLink(a.href || '');
       var title = textOf(a);
-      if (!title || !url) continue;
+      if (!title || url === '#') continue;
       var snippet = textOf(li.querySelector('.b_caption p, .b_snippet, p')) || '';
       out.push({
         title: title,
@@ -173,7 +189,7 @@
           var s = sources[n];
           if (!s) return; // 越界来源不渲染坏角标
           var a = el('a', 'prism-cite');
-          a.href = s ? s.url : '#';
+          a.href = safeLink(s ? s.url : '');
           a.target = '_blank';
           a.rel = 'noopener noreferrer';
           a.title = s ? s.title : '';
@@ -217,22 +233,24 @@
       var sourceCard = function (n) {
         var s = sources[n];
         if (!s) return null;
+        var href = safeLink(s.url);
         var a = el('a', 'prism-source');
-        a.href = s.url;
+        a.href = href;
         a.target = '_blank';
         a.rel = 'noopener noreferrer';
         a.appendChild(el('div', 'prism-source-title', s.title));
         var urlLine = el('div', 'prism-source-url');
-        if (s.favicon) {
+        var icon = safeUrl(s.favicon);
+        if (icon) {
           var img = el('img', 'prism-source-favicon');
           img.alt = '';
           // 站点 favicon.ico 可能 404；加载失败就隐藏，避免裂图占位
           img.addEventListener('error', function () { img.style.display = 'none'; });
-          img.src = s.favicon;
+          img.src = icon;
           urlLine.appendChild(img);
         }
         var host = '';
-        try { host = new URL(s.url).hostname.replace(/^www\./, ''); } catch (e) { host = s.url; }
+        try { host = new URL(href).hostname.replace(/^www\./, ''); } catch (e) { host = href; }
         urlLine.appendChild(el('span', '', host));
         a.appendChild(urlLine);
         return a;
@@ -626,10 +644,11 @@
 
   /* ---------- 扩展搜索：在「国内版 / 国际版」右侧加夸克入口 ---------- */
   function init() {
-    chrome.storage.local.get(['prismConfig', 'siConfig'], function (res) {
-      // siConfig 是旧键，迁移完成前作为回退
-      var cfg = Object.assign({}, res.siConfig || {}, res.prismConfig || {});
-      state.enabled = !!cfg.enabled;
+    /* 内容脚本不再直接读存储（后台已把 storage.local 限制在可信上下文），
+       开关经后台 prism:getConfig 取；旧键 siConfig 的合并在后台完成 */
+    chrome.runtime.sendMessage({ type: 'prism:getConfig' }, function (res) {
+      void chrome.runtime.lastError;
+      state.enabled = !!(res && res.enabled);
       if (!state.enabled) return; // 未启用：不注入、不改动页面
       ensureOverview(true);
     });
@@ -678,17 +697,20 @@
     }, 500);
   }
 
-  // 工具栏弹窗 / 设置页改配置后即时生效：清缓存并按新状态重渲染
+  // 工具栏弹窗 / 设置页改配置后即时生效：清缓存、按后台最新开关重渲染
   chrome.runtime.onMessage.addListener(function (msg) {
     if (!msg || msg.type !== 'prism:configChanged') return;
-    cache = {};
-    state.requestId++;
-    state.inflight = '';
-    state.q = '';
-    state.suppressed = false;
-    removeCard();
-    state.enabled = !!(msg.config && msg.config.enabled);
-    if (state.enabled) ensureOverview(true);
+    chrome.runtime.sendMessage({ type: 'prism:getConfig' }, function (res) {
+      void chrome.runtime.lastError;
+      cache = {};
+      state.requestId++;
+      state.inflight = '';
+      state.q = '';
+      state.suppressed = false;
+      removeCard();
+      state.enabled = !!(res && res.enabled);
+      if (state.enabled) ensureOverview(true);
+    });
   });
 
   if (typeof globalThis !== 'undefined') {
@@ -697,6 +719,8 @@
       structuralNativeHit: structuralNativeHit,
       looksLikeNativeSummaryBlock: looksLikeNativeSummaryBlock,
       detectUserLanguage: detectUserLanguage,
+      safeUrl: safeUrl,
+      safeLink: safeLink,
       langNameOf: langNameOf,
       isVisible: isVisible,
       ensureOverview: ensureOverview,

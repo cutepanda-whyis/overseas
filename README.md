@@ -5,7 +5,7 @@
 [隐私政策](#隐私政策) · [第三方声明](THIRD-PARTY-NOTICES.md) · [许可证](LICENSE)
 
 > 本项目与 Microsoft、哔哩哔哩及文中出现的其他服务商没有合作、赞助或背书关系。
-> 界面与代码中的第三方名称、标识仅用于标明当前正在使用的服务，权利归属见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+> 界面与代码中的第三方名称、标识仅用于标明当前正在使用的服务、浏览器环境或说明界面风格的参考来源，权利归属见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 
 ## 功能
 
@@ -14,8 +14,10 @@
 - **Prism AI 概览**：在 Bing 搜索结果页顶部用你自己配置的 OpenAI 兼容模型生成要点并标注来源；默认关闭。支持深度概览（抓取正文后总结）。
 - **语音输入**：把语音转成文字填入搜索框；录音由浏览器直接发往你配置的语音识别服务，需自备 API Key；可在工具栏弹窗关闭。
 - **多语言搜索**：输入中文可先翻译为目标语言再搜索，译文也可直接上屏；使用哔哩哔哩公开的 Index-Translate 免费 API。
-- **快捷方式**：书签目录 `Tab-Bookmark` 下的站点以磁贴显示在新标签页，支持自定义图标与排序。
+- **快捷方式**：默认关闭，开启后书签目录 `Tab-Bookmark` 下的站点以磁贴显示在新标签页，支持自定义图标与排序；首次开启时创建该目录。
 - **Edge 加载项工具**：在 Edge 加载项页面把「获取」变为复制官方 CRX 直链。
+- **界面风格**：默认 Auto 按浏览器自动匹配（Microsoft Edge 用 Fluent，HarmonyOS 浏览器用 Immersive Live，其他 Chromium 用 Chrome，Gecko 映射为 Acorn），也可手动指定 Fluent、Chrome、Acorn、Immersive Live（华为鸿蒙沉浸光感）；在 设置 → 外观 切换；颜色随系统深浅色。
+- **关于 · Browser Info**：在 设置 → 关于 展示浏览器与内核、系统、语言、硬件加速、时区、网络、代理与账号状态；列出「先进支持」（W3C 标准与 Google 主导 / 社区草案）与「隐私状态」（只读 `chrome.privacy` 当前开关，不修改）；支持复制 UA 与按当前主题生成分享报告图。
 - **全部设置位于扩展工具栏面板与设置页**，不污染新标签页；密钥按「服务商 × 功能」分格保存在本机。
 
 ## 安装
@@ -32,7 +34,8 @@
 
 完整文档见 [PRIVACY.md](PRIVACY.md)，以下为同一内容：
 
-生效日期：2026年12月18日
+
+生效日期：2026年12月24日
 适用扩展：Overseas（Microsoft Edge 加载项）
 联系方式：https://github.com/cutepanda-whyis/overseas/issues
 
@@ -90,7 +93,11 @@ API Key 以明文保存在浏览器扩展存储里，安全性取决于你的操
 - **图标（favicon）**：读取浏览器本地图标缓存，不请求第三方图标服务。
 - **声明式网络请求**：仅移除本扩展发往 `index-translate.bilibili.com` 的翻译请求中由浏览器自动附加的 `Origin` 请求头。该接口是哔哩哔哩公开的免费翻译服务（无需密钥）；其网关对浏览器扩展来源返回 412，官方接入说明建议浏览器插件经本地桥接代理调用，代理转发同样不携带该头。扩展不读取或修改请求内容。
 - **存储**：保存上述本机配置。
-- **站点访问**：Bing、哔哩哔哩翻译、夸克/元宝/AI抖音/头条联想、Edge 加载项商店；可选的自定义站点权限仅用于你填写的模型与语音接口，并在保存时按具体域名询问。
+- **隐私（privacy）**：只读取浏览器隐私相关开关的当前状态（是否开启），用于「关于 · Browser Info」的隐私状态小节；不修改任何设置。
+- **关于页的本机检测**：Browser Info 只在打开页面时于本机读取上述状态与一次本机 WebRTC 候选地址探测；结果只显示在当前页面，不写入存储、不发送给任何服务器。
+- **代理（proxy）**：只读取当前代理模式（直连 / 跟随系统 / 自动检测 / PAC / 固定代理）用于「关于 · Browser Info」的代理状态行；不修改代理设置。
+- **账号信息（identity / identity.email）**：只用于判断当前配置文件是否登录浏览器账号、是否开启同步（显示「未登录 / 已登录」与同步状态），用于「关于 · Browser Info」的浏览器账号行；返回的邮箱与账号 ID 仅用于判断是否为空，不显示、不保存、不上传。
+- **站点访问**：Bing 搜索与联想、哔哩哔哩翻译、夸克/元宝/AI抖音/头条联想、Edge 加载项商店；在 Bing 搜索结果页与 Edge 加载项商店页面运行内容脚本，用于展示 Prism 卡片与替换商店按钮，只读取实现对应功能所需的内容（当前搜索词、结果摘要、加载项 ID），不读取其他页面；可选的自定义站点权限仅用于你填写的模型、语音与抓取接口，并在保存时按具体域名询问。
 
 ## 六、保留与删除
 
@@ -115,18 +122,22 @@ API Key 以明文保存在浏览器扩展存储里，安全性取决于你的操
 ```
 manifest.json          扩展清单（MV3，default_locale = zh_CN）
 _locales/zh_CN/          界面语言消息（名称与描述）
-newtab.html / .js      新标签页与搜索框逻辑
+newtab.html / .js      新标签页与搜索框逻辑（含翻译、快捷方式、语音）
 engines.js             搜索引擎 / 分类 / 联想配置表
 voice.js               语音识别供应商配置表
 keys.js                密钥表（服务商 × 功能）
 prism-background.js    后台 Service Worker：模型调用、抓取、消息分发
 prism-content.js/.css  Bing 结果页 Prism 卡片
-prism-options.html/.js 设置页
+prism-options.html/.js 设置页（AI / Prism / 增强功能 / 新标签页 / 外观 / 关于）
 prism-popup.html/.js   工具栏弹窗
-newtab.html           新标签页（含翻译、快捷方式、语音）
+browser-info.js        关于页本机检测（Browser Info：先进支持 / 隐私状态）
+ua-report.js           关于页分享报告的绘制
+permission.html / .js  麦克风授权引导页
 edge-store.js          Edge 加载项商店页增强
-extsearch-*.js         第三方搜索结果页适配
 ui-tokens.css          设计令牌
+themes.css             外观风格（Chrome / Acorn / Immersive Live 的令牌与组件覆盖；Fluent 为默认）
+theme.js               外观风格读写与首帧应用
+ui-select.js / .css    设置页自定义下拉
 icons/                 扩展图标与引擎标识
 docs/                  设计基准与合规审计
 tests/                 Node 测试
@@ -138,7 +149,7 @@ tests/                 Node 测试
 node tests/prism-test.js
 ```
 
-测试不需要安装依赖，Node 即可运行（当前 151 项）。`tests/prism-cloud-loop-test.js` 为可选的真实模型测试，运行前需设置环境变量 `DEEPSEEK_KEY`。
+测试不需要安装依赖，Node 即可运行（当前 167 项）。`tests/prism-cloud-loop-test.js` 为可选的真实模型测试，运行前需设置环境变量 `DEEPSEEK_KEY`。
 
 ## 许可证
 

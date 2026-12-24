@@ -4,6 +4,7 @@
  *   aiConfig        —— 全局模型接口（供应商/地址/模型），所有 AI 功能共用
  *   prismConfig     —— Prism 自己的开关与生成参数
  *   prismDeepConfig —— Prism 的联网抓取服务（独立第三方依赖）
+ *   appearanceConfig —— 外观风格偏好（auto / fluent / chrome / acorn），由 theme.js 解析并应用到页面
  * 密钥不跟功能配置混存：aiConfig / prismDeepConfig / voiceConfig 里不再有 key 字段。 */
 (function () {
   'use strict';
@@ -31,6 +32,12 @@
   };
 
   var $ = function (id) { return document.getElementById(id); };
+  // 原生 select 被 ui-select.js 增强为自定义下拉；选项或值改动后同步显示（组件缺失时静默跳过）
+  function syncSelect(target) {
+    if (!window.UISelect) return;
+    if (target) window.UISelect.sync(typeof target === 'string' ? $(target) : target);
+    else window.UISelect.syncAll();
+  }
   var MODEL_IDS = []; // 最近一次从接口读到的模型 id
   var Keys = window.OverseasKeys;
   var KEYS = {};      // 当前密钥表（providerKeys），页面内改一格就整体写回
@@ -49,6 +56,17 @@
     el.className = 'status' + (kind ? ' ' + kind : '');
   }
 
+  /* 功能预览图跟随开关状态：卡片上的图只在 data-on="true" 时呈现开启形态 */
+  function setPreviewState(id, on) {
+    var el = $(id);
+    if (el) el.setAttribute('data-on', on ? 'true' : 'false');
+  }
+  function setVoicePreview(on) {
+    setPreviewState('cardVoice', on);
+    var page = $('pageNewtab');
+    if (page) page.setAttribute('data-voice', on ? 'on' : 'off');
+  }
+
   /* ---------- 侧栏导航：一次只显示一个分区 ---------- */
   var links = Array.prototype.slice.call(document.querySelectorAll('#nav a'));
   var pages = Array.prototype.slice.call(document.querySelectorAll('section.page'));
@@ -57,7 +75,150 @@
   // 旧链接 #general / #deep / #si 仍然指向 Prism
   var HASH_ALIAS = { model: 'ai', general: 'prism', deep: 'prism', si: 'prism',
                      ai: 'ai', prism: 'prism', extsearch: 'extsearch', quark: 'extsearch',
-                     newtab: 'newtab', about: 'about' };
+                     newtab: 'newtab', appearance: 'appearance', theme: 'appearance',
+                     about: 'about' };
+  var THEME_KEY = 'appearanceConfig';
+
+  /* 风格卡片由 theme.js 的注册表生成：新增风格只改 theme.js 与 themes.css，本文件不动。 */
+  function renderThemeOptions() {
+    var T = window.OverseasTheme;
+    var grid = $('themeGrid');
+    if (!T || !grid || grid.children.length) return;
+    T.OPTIONS.forEach(function (item) {
+      var label = document.createElement('label');
+      label.className = 'theme-option';
+
+      var input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'uiTheme';
+      input.value = item.id;
+      label.appendChild(input);
+
+      var card = document.createElement('span');
+      card.className = 'theme-card';
+      var preview = document.createElement('span');
+      preview.className = 'theme-preview theme-preview-' + item.id;
+      preview.setAttribute('aria-hidden', 'true');
+      var bar = document.createElement('span');
+      bar.className = 'tp-bar';
+      for (var i = 0; i < 3; i++) bar.appendChild(document.createElement('i'));
+      preview.appendChild(bar);
+      var field = document.createElement('span');
+      field.className = 'tp-search';
+      preview.appendChild(field);
+      card.appendChild(preview);
+
+      var meta = document.createElement('span');
+      meta.className = 'theme-meta';
+      var name = document.createElement('span');
+      name.className = 'theme-name';
+      name.textContent = item.name;
+      var desc = document.createElement('span');
+      desc.className = 'theme-desc';
+      desc.textContent = item.desc;
+      meta.appendChild(name);
+      meta.appendChild(desc);
+      card.appendChild(meta);
+
+      if (item.design) {
+        var base = document.createElement('span');
+        base.className = 'theme-base';
+        var logo = document.createElement('span');
+        logo.className = 'theme-logo';
+        logo.setAttribute('aria-hidden', 'true');
+        logo.innerHTML = item.logo || '';
+        base.appendChild(logo);
+        var baseText = document.createElement('span');
+        baseText.className = 'theme-base-text';
+        baseText.appendChild(document.createTextNode('依据 '));
+        var brand = document.createElement('b');
+        brand.className = 'theme-base-name';
+        brand.textContent = item.design;
+        if (item.brand) {
+          if (/gradient/i.test(item.brand)) {
+            // 与搜索页翻译来源的渐变品牌字同一做法：background-clip: text
+            brand.classList.add('is-gradient');
+            brand.style.backgroundImage = item.brand;
+          } else {
+            brand.style.color = item.brand;   // 与搜索署名一致：品牌名用品牌色
+          }
+        }
+        baseText.appendChild(brand);
+        baseText.appendChild(document.createTextNode(T.designSuffix ? T.designSuffix(item.design) : ''));
+        base.appendChild(baseText);
+        card.appendChild(base);
+      } else {
+        // Auto：当前匹配到的具体风格写在卡片内部底行（与其它卡片的署名行同位置）
+        var matchId = T.resolve(item.id);
+        var matched = null;
+        for (var m = 0; m < T.THEMES.length; m++) {
+          if (T.THEMES[m].id === matchId) { matched = T.THEMES[m]; break; }
+        }
+        var autoBase = document.createElement('span');
+        autoBase.className = 'theme-base theme-auto';
+        autoBase.id = 'themeAutoMatch';
+        var autoDot = document.createElement('span');
+        autoDot.className = 'theme-auto-dot';
+        autoDot.setAttribute('aria-hidden', 'true');
+        if (matched && matched.brand) {
+          if (/gradient/i.test(matched.brand)) autoDot.style.backgroundImage = matched.brand;
+          else autoDot.style.backgroundColor = matched.brand;
+        }
+        autoBase.appendChild(autoDot);
+        var autoText = document.createElement('span');
+        autoText.className = 'theme-base-text';
+        autoText.appendChild(document.createTextNode('当前匹配 '));
+        var autoName = document.createElement('b');
+        autoName.className = 'theme-base-name';
+        autoName.textContent = matched ? matched.name : '';
+        if (matched && matched.brand) {
+          if (/gradient/i.test(matched.brand)) {
+            autoName.classList.add('is-gradient');
+            autoName.style.backgroundImage = matched.brand;
+          } else {
+            autoName.style.color = matched.brand;
+          }
+        }
+        autoText.appendChild(autoName);
+        autoBase.appendChild(autoText);
+        card.appendChild(autoBase);
+      }
+
+      var check = document.createElement('span');
+      check.className = 'theme-check';
+      check.setAttribute('aria-hidden', 'true');
+      card.appendChild(check);
+      label.appendChild(card);
+      grid.appendChild(label);
+    });
+  }
+
+  function applyThemeChoice(theme, announce) {
+    var T = window.OverseasTheme;
+    var pref = T ? T.normalize(theme) : (theme || 'auto');
+    var inputs = document.querySelectorAll('input[name="uiTheme"]');
+    for (var i = 0; i < inputs.length; i++) inputs[i].checked = inputs[i].value === pref;
+    var notice = $('themeNotice');
+    if (!notice) return;
+    if (announce) {
+      // 声明只在用户选中风格后出现，显示在卡片网格下方；文案里的设计体系取当前选中风格
+      var shown = pref === 'auto' && T ? T.resolve(pref) : pref;
+      var item = null;
+      if (T && T.OPTIONS) {
+        for (var k = 0; k < T.OPTIONS.length; k++) {
+          if (T.OPTIONS[k].id === shown) { item = T.OPTIONS[k]; break; }
+        }
+      }
+      var design = item && item.design;
+      notice.textContent = design
+        ? '「依据 ' + design + (T.designSuffix ? T.designSuffix(design) : '') + '」仅说明界面参考了对应的公开设计体系；风格名称与标识归各自权利人所有，不代表授权、认证、合作或背书。'
+        : '风格名称与标识归各自权利人所有，不代表授权、认证、合作或背书。';
+      notice.hidden = false;
+    } else {
+      notice.hidden = true;
+      notice.textContent = '';
+    }
+  }
 
   function show(page) {
     if (PAGES.indexOf(page) < 0) page = 'ai';
@@ -130,11 +291,11 @@
       chrome.runtime.sendMessage({ type: 'prism:testFetch', provider: provider, key: key }, function (res) {
         btn.disabled = false;
         if (chrome.runtime.lastError) {
-          setStatus('fetchStatus', chrome.runtime.lastError.message, 'err');
+          setStatus('fetchStatus', '连接失败：' + chrome.runtime.lastError.message, 'err');
           return;
         }
         if (!res || !res.ok) {
-          setStatus('fetchStatus', (res && res.error) || '连接失败', 'err');
+          setStatus('fetchStatus', '连接失败：' + ((res && res.error) || '未知错误'), 'err');
           return;
         }
         setStatus('fetchStatus', '已连接', 'ok');
@@ -147,6 +308,7 @@
   function refreshAvailability(si, deep) {
     var siOn = !!si.enabled;
     var deepOn = !!deep.deepEnabled;
+    setPreviewState('cardPrism', siOn);
     $('navPrism').hidden = !siOn;
     $('pagePrism').hidden = !siOn;
     // 来源筛选规则已并入 DeepGlean 卡，只需控制这张卡
@@ -159,7 +321,7 @@
 
   function load() {
     chrome.storage.local.get(['aiConfig', 'prismConfig', 'prismDeepConfig', 'siConfig', 'siDeepConfig',
-      'voiceConfig', 'providerKeys', EXT_KEY], function (res) {
+      'voiceConfig', 'providerKeys', 'appearanceConfig', EXT_KEY], function (res) {
       // 旧版把模型字段混在 prismConfig 里：aiConfig 缺失时从这里继承一次
       var legacy = Object.assign({}, res.siConfig || {}, res.prismConfig || {});
       var ai = Object.assign({}, AI_DEFAULTS, pick(legacy, ['provider', 'endpoint', 'model']), res.aiConfig || {});
@@ -193,10 +355,13 @@
       syncFetchProvider();
 
       loadExt(res);
+      applyThemeChoice(res.appearanceConfig && res.appearanceConfig.theme, false);
       refreshAvailability(si, d);
       // 语音关闭时整个分区不出现（开关在工具栏面板）
       $('cardVoice').hidden = !!(res.voiceConfig && res.voiceConfig.enabled === false);
+      setVoicePreview($('cardVoice').hidden === false);
       show(pageFromHash());
+      syncSelect();
       // 已配置过就顺手拉一次模型列表，省得每次手点
       if (ai.endpoint && (ai.key || keyOptional(ai))) setTimeout(function () { loadModels(true); }, 200);
     });
@@ -208,10 +373,17 @@
     if (changes.voiceConfig) {
       var vc = changes.voiceConfig.newValue;
       $('cardVoice').hidden = !!(vc && vc.enabled === false);
+      setVoicePreview($('cardVoice').hidden === false);
     }
     if (changes[EXT_KEY]) {
       var ext = changes[EXT_KEY].newValue || {};
-      $('cardShortcuts').hidden = !!ext.hideShortcuts;
+      $('showShortcuts').checked = !!ext.showShortcuts;
+      $('edgeStoreInject').checked = ext.edgeStoreInject !== false;
+      setPreviewState('cardShortcuts', !!ext.showShortcuts);
+      setPreviewState('cardEdge', ext.edgeStoreInject !== false);
+    }
+    if (changes[THEME_KEY]) {
+      applyThemeChoice(changes[THEME_KEY].newValue && changes[THEME_KEY].newValue.theme, false);
     }
     if (!changes.prismConfig && !changes.prismDeepConfig) return;
     chrome.storage.local.get(['prismConfig', 'prismDeepConfig', 'siConfig', 'siDeepConfig'], function (res) {
@@ -251,22 +423,30 @@
     };
   }
 
-  // 本机或局域网上的模型服务（LM Studio / Ollama 等）通常不设 Key。
-  // 按地址判定而不只看供应商：选「自定义」填本机地址时同样适用。
-  function keyOptional(ai) {
-    if (ai.provider === 'lmstudio') return true;
-    try {
-      var host = new URL(ai.endpoint).hostname;
-      return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '0.0.0.0'
-        || /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
-    } catch (e) { return false; }
+  // 本地或内网部署的模型服务（LM Studio / Ollama 等）通常不设 Key。规则与后台 keyOptionalEndpoint 一致：
+  // 环回地址、私网 IP、Tailscale 网段、mDNS 域名与容器 / 局域网短名都按本地处理；选「自定义」也适用。
+  function localHost(host) {
+    if (!host) return false;
+    var h = String(host).toLowerCase().replace(/^\[|\]$/g, '');
+    if (h === 'localhost' || /\.localhost$/.test(h)) return true;
+    if (h === '::1' || h === '0.0.0.0') return true;
+    if (/^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
+    if (/^169\.254\./.test(h) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h)) return true;
+    if (/^f[cd][0-9a-f]{2}:/.test(h) || /^fe80:/.test(h)) return true;
+    if (/\.local$/.test(h)) return true;
+    if (h === 'host.docker.internal' || h === 'gateway.docker.internal') return true;
+    return h.indexOf('.') < 0 && h.indexOf(':') < 0;
   }
 
-  // 返回错误文案；空串表示配置可用
+  function keyOptional(ai) {
+    if (ai.provider === 'lmstudio') return true;
+    try { return localHost(new URL(ai.endpoint).hostname); } catch (e) { return false; }
+  }
+
+  // 返回错误文案；空串表示配置可用。地址协议不限制：本地与自建服务普遍用 http://
   function aiProblem(ai) {
     if (!ai.endpoint || !ai.model) return '请填写 API 地址与模型名称。';
     if (!ai.key && !keyOptional(ai)) return '请填写 API Key。';
-    if (ai.key && /^http:\/\//i.test(ai.endpoint) && !keyOptional(ai)) return '请使用 HTTPS 地址。';
     return '';
   }
 
@@ -300,10 +480,10 @@
 
   function askOrigin(url, cb) {
     var origin = originOf(url);
-    // WebSocket 不受 host 权限管辖（由 CSP 的 connect-src 放行），申请 wss:// 只会得到一个非法参数
-    if (!origin || /^wss:\/\//i.test(origin) || !chrome.permissions || !chrome.permissions.request) { cb(null); return; }
+    // WebSocket 不受 host 权限管辖（由 CSP 的 connect-src 放行），申请 ws:// / wss:// 只会得到一个非法参数
+    if (!origin || /^wss?:\/\//i.test(origin) || !chrome.permissions || !chrome.permissions.request) { cb(null); return; }
     chrome.permissions.request({ origins: [origin] }, function (granted) {
-      cb(granted ? null : '未获得访问权限，请求可能失败');
+      cb(granted ? null : '未获得访问权限，请求可能失败。');
     });
   }
 
@@ -426,6 +606,7 @@
     var custom = $('modelCustom');
     custom.hidden = sel.value !== '__custom__';
     custom.value = sel.value === '__custom__' ? keep : '';
+    syncSelect(sel);
   }
 
   function loadModels(auto) {
@@ -444,7 +625,7 @@
     if (!auto) setStatus('status', '正在获取模型列表');
     chrome.runtime.sendMessage({
       type: 'ai:listModels',
-      config: { endpoint: ai.endpoint, key: ai.key }
+      config: { provider: ai.provider, endpoint: ai.endpoint, key: ai.key }
     }, function (res) {
       $('loadModels').disabled = false;
       if (chrome.runtime.lastError) {
@@ -477,19 +658,19 @@
       setStatus('status', problem, 'err');
       return;
     }
-    setStatus('status', '连接测试中');
+    setStatus('status', '正在测试…');
     $('test').disabled = true;
     chrome.runtime.sendMessage({ type: 'prism:test', config: ai }, function (res) {
       $('test').disabled = false;
       if (chrome.runtime.lastError) {
-        setStatus('status', '测试失败：' + chrome.runtime.lastError.message, 'err');
+        setStatus('status', '连接失败：' + chrome.runtime.lastError.message, 'err');
         return;
       }
       if (!res || !res.ok) {
-        setStatus('status', '测试失败：' + ((res && res.error) || '未知错误'), 'err');
+        setStatus('status', '连接失败：' + ((res && res.error) || '未知错误'), 'err');
         return;
       }
-      setStatus('status', '连接正常：' + (res.sample || '模型已响应'), 'ok');
+      setStatus('status', '已连接：' + (res.sample || '模型已响应'), 'ok');
     });
   });
 
@@ -511,9 +692,20 @@
       var found = String(text || '').match(/[a-p]{32}/g) || [];
       return found.length ? found[0] : '';
     }
+    var errEl = $('edgeErr');
+    var boxEl = idEl.closest('.edge-input');
+    function setEdgeInvalid(on) {
+      if (on) idEl.setAttribute('aria-invalid', 'true');
+      else idEl.removeAttribute('aria-invalid');
+      if (boxEl) boxEl.classList.toggle('is-invalid', !!on);
+      if (errEl) {
+        errEl.hidden = !on;
+        errEl.textContent = on ? '未识别到有效的加载项 ID。' : '';
+      }
+    }
     idEl.addEventListener('input', function () {
       outRow.hidden = true;
-      idEl.removeAttribute('aria-invalid');
+      setEdgeInvalid(false);
     });
 
     var switchEl = $('edgeSwitch');
@@ -561,10 +753,10 @@
       var id = pickId(idEl.value);
       if (!id) {
         outRow.hidden = true;
-        idEl.setAttribute('aria-invalid', 'true');
+        setEdgeInvalid(true);
         return;
       }
-      idEl.removeAttribute('aria-invalid');
+      setEdgeInvalid(false);
       var seq = ++buildSeq;
       curUrl = TPL.replace('{PV}', prodVersion()).replace('{ID}', id);
       showingCmd = false;
@@ -626,6 +818,7 @@
       return '<option value="' + k + '">' + EC.engines[k].label + '</option>';
     }).join('');
     $(id).value = ids.indexOf(value) >= 0 ? value : ids[0];
+    syncSelect(id);
   }
 
   function pickFrom(ids, v) { return ids.indexOf(v) >= 0 ? v : ids[0]; }
@@ -634,12 +827,10 @@
     var cfg = res[EXT_KEY] || {};
     applyVoiceCustom(res.voiceCustom);
     loadVoice(res.voiceConfig, KEYS);
-    $('quarkNoLogin').checked = !!cfg.quarkNoLogin;
-    $('douyinNoLogin').checked = !!cfg.douyinNoLogin;
     $('edgeStoreInject').checked = cfg.edgeStoreInject !== false;
-    $('hideShortcuts').checked = !!cfg.hideShortcuts;
-    // 快捷方式隐藏后，这个板块没有可配置的内容，整块收起
-    $('cardShortcuts').hidden = !!cfg.hideShortcuts;
+    $('showShortcuts').checked = !!cfg.showShortcuts;   // 默认关
+    setPreviewState('cardEdge', $('edgeStoreInject').checked);
+    setPreviewState('cardShortcuts', $('showShortcuts').checked);
     fillSelect('newtabEngine', EC.searchIds, cfg.newtabEngine);
     fillSelect('newtabSuggest', EC.suggestIds, cfg.newtabSuggest);
   }
@@ -675,15 +866,23 @@
   /* 下拉 = 内置 + 已导入 + 「自定义」入口 */
   function rebuildVoiceOptions(keep) {
     if (!VT || !$('voiceProvider')) return;
+    var sel = $('voiceProvider');
+    sel.textContent = '';
     var ids = VT.ids();
-    var html = ids.map(function (id) {
-      return '<option value="' + id + '">' + voiceLabel(id) + '</option>';
-    }).join('');
-    html += '<option value="' + CUSTOM_OPT + '">自定义</option>';
-    $('voiceProvider').innerHTML = html;
+    ids.forEach(function (id) {
+      var opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = voiceLabel(id);
+      sel.appendChild(opt);
+    });
+    var customOpt = document.createElement('option');
+    customOpt.value = CUSTOM_OPT;
+    customOpt.textContent = '自定义';
+    sel.appendChild(customOpt);
     var want = keep;
     if (want !== CUSTOM_OPT && ids.indexOf(want) < 0) want = ids[0];
     $('voiceProvider').value = want;
+    syncSelect('voiceProvider');
     syncVoiceMode(want);
   }
 
@@ -761,7 +960,7 @@
       settled = true;
       voiceTesting = false;
       $('voiceTest').disabled = false;
-      if (err) { setStatus('voiceImportStatus', err.message || '连接失败', 'err'); return; }
+      if (err) { setStatus('voiceImportStatus', '连接失败：' + (err.message || '未知错误'), 'err'); return; }
       setStatus('voiceImportStatus', '已连接', 'ok');
     }
 
@@ -854,66 +1053,305 @@
     });
   }
 
-  function saveExt() {
-    var on = $('quarkNoLogin').checked;
-    updateExt({ quarkNoLogin: on }, function (err) {
-      if (!err && on) showAdblockTip();
-    });
-  }
-
-  var adblockReturnFocus = null;
-  function showAdblockTip() {
-    adblockReturnFocus = document.activeElement;
-    $('adblockModal').hidden = false;
-    $('closeModal').focus();
-  }
-  function closeAdblock() {
-    $('adblockModal').hidden = true;
-    if (adblockReturnFocus && adblockReturnFocus.focus) adblockReturnFocus.focus();
-    adblockReturnFocus = null;
-  }
-
-  $('quarkNoLogin').addEventListener('change', saveExt);
   $('edgeStoreInject').addEventListener('change', function () {
+    setPreviewState('cardEdge', $('edgeStoreInject').checked);
     updateExt({ edgeStoreInject: $('edgeStoreInject').checked });
   });
-  $('hideShortcuts').addEventListener('change', function () {
-    updateExt({ hideShortcuts: $('hideShortcuts').checked });
-  });
-  $('douyinNoLogin').addEventListener('change', function () {
-    updateExt({ douyinNoLogin: $('douyinNoLogin').checked });
+  $('showShortcuts').addEventListener('change', function () {
+    setPreviewState('cardShortcuts', $('showShortcuts').checked);
+    updateExt({ showShortcuts: $('showShortcuts').checked });
   });
   $('newtabEngine').addEventListener('change', saveNettab);
   $('newtabSuggest').addEventListener('change', saveNettab);
-  $('closeModal').addEventListener('click', closeAdblock);
-  $('adblockModal').addEventListener('click', function (e) {
-    if (e.target === this) closeAdblock();
-  });
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && !$('adblockModal').hidden) closeAdblock();
-  });
-  $('copyRules').addEventListener('click', function () {
-    var btn = this;
-    var text = $('adblockRules').textContent;
-    var done = function () {
-      var old = btn.textContent;
-      btn.textContent = '已复制';
-      setTimeout(function () { btn.textContent = old; }, 1600);
-    };
-    function legacy() {
-      var range = document.createRange();
-      range.selectNodeContents($('adblockRules'));
-      var sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
-      try { document.execCommand('copy'); done(); } catch (e) {}
+  renderThemeOptions();
+  (function () {
+    var inputs = document.querySelectorAll('input[name="uiTheme"]');
+    for (var i = 0; i < inputs.length; i++) {
+      inputs[i].addEventListener('change', function () {
+        if (!this.checked) return;
+        var id = this.value;
+        // 先应用再落盘：点击即看到效果，存储只留最终选择
+        if (window.OverseasTheme) window.OverseasTheme.apply(id);
+        chrome.storage.local.set({ appearanceConfig: { theme: id } }, function () {
+          if (chrome.runtime.lastError) {
+            setUaStatus('保存失败，请重试。', true);
+            return;
+          }
+          applyThemeChoice(id, true);
+        });
+      });
     }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(done, legacy);
-    } else {
-      legacy();
+  })();
+  /* ---------- 关于 · Browser Info 与分享 ---------- */
+  var uaStatusTimer = 0;
+  function setUaStatus(text, isError) {
+    var el = $('uaStatus');
+    if (!el) return;
+    clearTimeout(uaStatusTimer);
+    el.textContent = text || '';
+    el.className = 'bi-toast' + (text ? ' on' : '') + (isError ? ' err' : '');
+    if (text) {
+      uaStatusTimer = setTimeout(function () {
+        el.className = 'bi-toast' + (isError ? ' err' : '');
+        el.textContent = '';
+      }, 3200);
     }
-  });
+  }
+
+  function setBiText(id, text, title) {
+    var el = $(id);
+    if (!el) return;
+    el.textContent = (text == null || text === '') ? '—' : String(text);
+    if (title != null) el.setAttribute('title', String(title));
+  }
+
+  function setBiLogo(id, logo) {
+    var el = $(id);
+    if (el) el.setAttribute('href', '#bi-logo-' + (logo || 'globe'));
+  }
+
+  function createNode(tag, cls, text) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  }
+
+  function advMark() {
+    var mark = createNode('span', 'adv-mark');
+    mark.setAttribute('aria-hidden', 'true');
+    var NS = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 12 12');
+    var path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', 'M2.4 6.3 5 8.8l4.6-5.6');
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '1.8');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+    mark.appendChild(svg);
+    return mark;
+  }
+
+  /* 隐私状态标记：与 advMark 同一套圆点；ok = 白勾（SVG），warn = 白竖线、neutral = 灰横线（CSS ::after 几何条） */
+  function pvMark(tone) {
+    var mark = createNode('span', 'pv-mark');
+    mark.setAttribute('aria-hidden', 'true');
+    if (tone !== 'ok') return mark;
+    var NS = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 12 12');
+    var path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', 'M2.4 6.3 5 8.8l4.6-5.6');
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '1.8');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+    mark.appendChild(svg);
+    return mark;
+  }
+
+  function applyBrowserInfo(info) {
+    setBiText('biEngineVal', info.engine.main);
+    setBiText('biEngineSub', info.engine.sub, info.engine.sub);
+    setBiLogo('biEngineLogo', info.engine.logo);
+    setBiText('biOSVal', info.os.main);
+    setBiText('biOSSub', info.os.sub, info.os.sub);
+    setBiLogo('biOSLogo', info.os.logo);
+
+    function fillRow(rowId, valId, data) {
+      var row = $(rowId), val = $(valId);
+      if (!row || !val) return;
+      if (!data || !data.text) { row.hidden = true; return; }
+      row.hidden = false;
+      val.textContent = data.text;
+      if (data.title) val.setAttribute('title', data.title);
+      else val.removeAttribute('title');
+    }
+    fillRow('biRowLang', 'biLang', info.rows.language);
+    fillRow('biRowAccel', 'biAccel', info.rows.accel);
+    fillRow('biRowZone', 'biZone', info.rows.zone);
+    fillRow('biRowNet', 'biNet', info.rows.net);
+    fillRow('biRowProxy', 'biProxy', info.rows.proxy);
+    fillRow('biRowAccount', 'biAccount', info.rows.account);
+
+    var advGrid = $('biAdvGrid');
+    var advKids = $('biAdvChildren');
+    if (advGrid) {
+      advGrid.textContent = '';
+      if (advKids) { advKids.textContent = ''; advKids.hidden = true; }
+      var allFeats = info.features || [];
+      function advItem(f) {
+        var item = createNode('div', 'adv-item');
+        item.setAttribute('data-on', f.on ? 'true' : 'false');
+        item.setAttribute('data-kind', f.kind || 'w3c');
+        item.appendChild(advMark());
+        var text = createNode('div', 'adv-text');
+        text.appendChild(createNode('div', 'adv-title', f.title));
+        text.appendChild(createNode('p', 'adv-desc', f.desc));
+        item.appendChild(text);
+        return item;
+      }
+      allFeats.filter(function (f) { return !f.group; }).forEach(function (f) {
+        advGrid.appendChild(advItem(f));
+      });
+      (info.featureFolders || []).forEach(function (folder) {
+        var kids = allFeats.filter(function (f) { return f.group === folder.id; });
+        if (!kids.length) return;
+        var onCount = kids.filter(function (k) { return k.on; }).length;
+        var tile = createNode('div', 'adv-item adv-folder');
+        tile.setAttribute('role', 'button');
+        tile.setAttribute('tabindex', '0');
+        tile.setAttribute('aria-expanded', 'false');
+        tile.setAttribute('aria-controls', 'biAdvChildren');
+        tile.setAttribute('data-kind', folder.kind || 'google');
+        tile.setAttribute('data-on', onCount > 0 ? 'true' : 'false');
+        tile.appendChild(advMark());
+        var text = createNode('div', 'adv-text');
+        text.appendChild(createNode('div', 'adv-title', folder.title));
+        text.appendChild(createNode('p', 'adv-desc', folder.desc));
+        tile.appendChild(text);
+        var meta = createNode('span', 'adv-folder-meta');
+        meta.appendChild(createNode('span', 'adv-folder-count', onCount + ' / ' + kids.length));
+        var chev = createNode('span', 'adv-chevron');
+        chev.setAttribute('aria-hidden', 'true');
+        meta.appendChild(chev);
+        tile.appendChild(meta);
+        advGrid.appendChild(tile);
+        if (advKids) {
+          kids.forEach(function (k) { advKids.appendChild(advItem(k)); });
+          var toggle = function () {
+            var open = tile.getAttribute('aria-expanded') === 'true';
+            tile.setAttribute('aria-expanded', open ? 'false' : 'true');
+            advKids.hidden = open;
+          };
+          tile.addEventListener('click', toggle);
+          tile.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
+          });
+        }
+      });
+      var advMeta = $('biAdvMeta');
+      if (advMeta) advMeta.textContent = info.featureCount + ' / ' + allFeats.length + ' 项可用';
+    }
+
+    var pvWrap = $('biPrivacyGrid');
+    if (pvWrap) {
+      pvWrap.textContent = '';
+      var list = info.privacy || [];
+      function pvItem(p) {
+        var tone = p.tone || 'neutral';
+        var item = createNode('div', 'pv-item');
+        item.setAttribute('data-tone', tone);
+        item.appendChild(pvMark(tone));
+        var body = createNode('div', 'pv-text');
+        var head = createNode('div', 'pv-head');
+        head.appendChild(createNode('span', 'pv-name', p.title));
+        head.appendChild(createNode('span', 'pv-state', p.value));
+        body.appendChild(head);
+        body.appendChild(createNode('p', 'pv-desc', p.desc));
+        item.appendChild(body);
+        return item;
+      }
+      var placed = {};
+      (info.privacyGroups || []).forEach(function (g) {
+        var items = list.filter(function (p) { return p.group === g.id; });
+        if (!items.length) return;
+        var group = createNode('div', 'pv-group');
+        group.appendChild(createNode('div', 'pv-group-title', g.title));
+        var grid = createNode('div', 'pv-grid');
+        items.forEach(function (p) { grid.appendChild(pvItem(p)); placed[p.id] = true; });
+        group.appendChild(grid);
+        pvWrap.appendChild(group);
+      });
+      var rest = list.filter(function (p) { return !placed[p.id]; });
+      if (rest.length) {
+        var restGrid = createNode('div', 'pv-grid');
+        rest.forEach(function (p) { restGrid.appendChild(pvItem(p)); });
+        pvWrap.appendChild(restGrid);
+      }
+      var meta = $('biPrivMeta');
+      if (meta) {
+        var sum = info.privacySummary || { warn: 0, total: 0 };
+        if (!sum.total) {
+          meta.textContent = '—';
+          meta.removeAttribute('data-tone');
+        } else {
+          meta.textContent = sum.warn > 0 ? sum.warn + ' 项需留意' : '未见宽松项';
+          meta.setAttribute('data-tone', sum.warn > 0 ? 'warn' : 'ok');
+        }
+      }
+    }
+
+    setBiText('uaRaw', info.ua);
+  }
+
+  var biSeq = 0;
+  function renderBrowserInfo() {
+    if (!window.BrowserInfo) return;
+    var seq = ++biSeq;
+    window.BrowserInfo.inspect().then(function (info) {
+      if (seq === biSeq) applyBrowserInfo(info);
+    }, function () {});
+  }
+
+  function bindUAActions() {
+    var copyBtn = $('uaCopy');
+    var shareBtn = $('uaShare');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', function () {
+        var text = (navigator.userAgent || '');
+        function done() {
+          copyBtn.textContent = '已复制';
+          setUaStatus('已复制 User-Agent');
+          setTimeout(function () { copyBtn.textContent = '复制 UA'; }, 1600);
+        }
+        function legacy() {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); } catch (e) {}
+          if (ta.parentNode) ta.parentNode.removeChild(ta);
+          done();
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done, legacy);
+        } else {
+          legacy();
+        }
+      });
+    }
+    if (shareBtn) {
+      shareBtn.addEventListener('click', function () {
+        if (!window.UAReport) return;
+        var label = shareBtn.textContent;
+        shareBtn.disabled = true;
+        shareBtn.textContent = '生成中…';
+        setUaStatus('');
+        window.UAReport.shareReport().then(function (res) {
+          shareBtn.disabled = false;
+          shareBtn.textContent = label;
+          if (res.method === 'share') setUaStatus('已打开分享');
+          else if (res.method === 'download') setUaStatus('已保存 ' + res.filename);
+          else setUaStatus('已取消分享');
+        }, function () {
+          shareBtn.disabled = false;
+          shareBtn.textContent = label;
+          setUaStatus('无法生成分享图片', true);
+        });
+      });
+    }
+  }
+
+  renderBrowserInfo();
+  bindUAActions();
 
   load();
 

@@ -4,7 +4,10 @@
 'use strict';
 
 global.chrome = {
-  runtime: { onMessage: { addListener: function () {} } },
+  runtime: {
+    onMessage: { addListener: function () {} },
+    sendMessage: function (msg, cb) { if (cb) cb({}); }
+  },
   storage: { local: { get: function (k, cb) { cb({}); }, set: function (o, cb) { if (cb) cb(); } } }
 };
 
@@ -935,43 +938,26 @@ t('存储迁移：旧键 siConfig 可回退，新键优先', function () {
 /* ---------- 扩展搜索：夸克免登录 ---------- */
 t('增强功能：侧栏有独立顶级项，与 Prism 平级', function () {
   var H = readExt('prism-options.html');
-  ok(/data-page="extsearch"[^>]*>增强功能</.test(H), '侧栏应有「增强功能」');
+  ok(/data-page="extsearch"[\s\S]{0,300}<span>增强功能<\/span>/.test(H), '顶栏应有「增强功能」');
   ok(/id="edgeId"/.test(H) && /id="edgeOut"/.test(H), '应有 Edge 商店直链的输入与输出');
   ok(/<section class="page" data-page="extsearch"/.test(H), '应有独立分区');
   var nav = H.slice(H.indexOf('id="nav"'), H.indexOf('</nav>'));
   ok(nav.indexOf('增强功能') > nav.indexOf('Prism'), '增强功能排在 Prism 之后');
 });
 
-t('扩展搜索：页面脚本靠 script 注入，跑在页面世界', function () {
+t('合规：夸克页面注入与免登录改造已移除', function () {
   var M = JSON.parse(readExt('manifest.json'));
-  var quark = M.content_scripts.filter(function (c) {
+  var quark = (M.content_scripts || []).filter(function (c) {
     return (c.matches || []).some(function (m) { return m.indexOf('quark.cn') >= 0; });
   });
-  ok(quark.length === 1, '夸克只应有一个 content script（配置桥）');
-  ok(quark[0].js[0] === 'extsearch-boot.js', '由 boot 负责注入');
-  ok(quark[0].run_at === 'document_start', '必须在 document_start 注入');
-  var war = (M.web_accessible_resources || [])[0];
-  ok(!!war && war.resources.indexOf('extsearch-main.js') >= 0, 'main 脚本必须对外可访问，否则 script 注入被拒');
-
-  var B = readExt('extsearch-boot.js');
-  ok(/document\.createElement\('script'\)/.test(B), '用 script 标签注入');
-  ok(/chrome\.runtime\.getURL\('extsearch-main\.js'\)/.test(B), '地址来自 getURL');
-  ok(/if \(!root \|\| !cfg\) return;/.test(B), '没有配置时不改动页面');
-
-  var C = readExt('prism-content.js');
-  ok(/window\.__extsearchMain/.test(readExt('extsearch-main.js')), 'main 要有可查的诊断标记');
-});
-
-t('扩展搜索：提示弹窗给出三条放行规则，可一键复制', function () {
-  var H = readExt('prism-options.html');
-  ok(/id="adblockModal"/.test(H), '应有广告拦截弹窗');
-  var rules = H.slice(H.indexOf('id="adblockRules"'), H.indexOf('</pre>'));
-  ok(rules.indexOf('px.effirst.com') > 0, '含 px.effirst.com 规则');
-  ok(rules.indexOf('g.alicdn.com') > 0, '含 g.alicdn.com 规则');
-  ok(rules.indexOf('log.m.sm.cn') > 0, '含 log.m.sm.cn 规则');
-  ok(/id="copyRules"/.test(H), '应有复制按钮');
-  var JS = readExt('prism-options.js');
-  ok(/clipboard\.writeText/.test(JS), '复制走 clipboard API');
+  ok(quark.length === 0, 'manifest 不再向夸克页面注入任何脚本');
+  ok(!M.web_accessible_resources || M.web_accessible_resources.length === 0, '不再暴露页面世界脚本');
+  ok(!require('fs').existsSync(require('path').join(__dirname, '..', 'extsearch-boot.js'))
+    && !require('fs').existsSync(require('path').join(__dirname, '..', 'extsearch-main.js')), '夸克注入脚本已删除');
+  ['prism-options.html', 'prism-options.js', 'prism-popup.html', 'prism-popup.js', 'newtab.js', 'engines.js', 'prism-background.js'].forEach(function (f) {
+    ok(!/quarkNoLogin|douyinNoLogin|in_tfs|adblockModal|免登录/.test(readExt(f)), f + ' 不含免登录相关开关、参数或弹窗');
+  });
+  ok(!/in_tfs/.test(readExt('engines.js')), 'AI抖音不再附加任何登录 / 风控相关参数');
 });
 
 t('服务配置：新增/删减服务只改 engines.js', function () {
@@ -1064,8 +1050,8 @@ t('新标签页：引擎配置表化，搜索与联想可组合', function () {
   ok(/so\.qq\.com\/isearch/.test(E), '元宝搜索地址');
   ok(/vsearch\/news/.test(E) && /vsearch\/library/.test(E), '夸克资讯与文档地址');
   ok(/so\.douyin\.com\/s\?keyword=/.test(E), 'AI抖音搜索地址');
-  ok(/in_tfs=PC/.test(E), 'AI抖音过风控参数');
-  ok(/suffix: function \(cat, opts\)/.test(E) && /\(opts && opts\.douyinNoLogin\)/.test(E), '分类写 pd，开关控制 in_tfs');
+  ok(!/in_tfs/.test(E), 'AI抖音不附加任何登录 / 风控相关参数');
+  ok(/suffix: function \(cat\)/.test(E) && /return '&pd=' \+ \(cat \|\| 'general'\);/.test(E), '分类写 pd');
   ok(/var SEARCH_IDS = Object\.keys\(ENGINES\)/.test(E) && /SUGGEST_IDS = SEARCH_IDS\.filter/.test(E), '能力 ID 从服务表派生');
   ok(/typeof e\.suffix === 'function'/.test(N), 'URL 构造使用引擎 suffix');
   eq((N.match(/searchBase\(\) \+ encodeURIComponent/g) || []).length, 1, '所有搜索提交只留一处 URL 构造');
@@ -1106,31 +1092,35 @@ t('搜索类别：溢出时才显示箭头并启用选中置顶', function () {
 t('扩展搜索：开关即时写入存储', function () {
   var JS = readExt('prism-options.js');
   ok(/var EXT_KEY = 'extSearchConfig'/.test(JS), '存储键固定');
-  ok(/updateExt\(\{ quarkNoLogin: on \}/.test(JS), '夸克开关只写 quarkNoLogin');
-  ok(/updateExt\(\{ hideShortcuts: \$\('hideShortcuts'\)\.checked \}\)/.test(JS), '隐藏快捷方式只写自己的字段');
-  ok(/updateExt\(\{ douyinNoLogin: \$\('douyinNoLogin'\)\.checked \}\)/.test(JS), 'AI抖音开关只写自己的字段');
+  ok(/updateExt\(\{ edgeStoreInject: \$\('edgeStoreInject'\)\.checked \}\)/.test(JS), '无感下载只写 edgeStoreInject');
+  ok(/updateExt\(\{ showShortcuts: \$\('showShortcuts'\)\.checked \}\)/.test(JS), '快捷方式只写自己的字段');
   ok(/Object\.assign\(\{\}, res\[EXT_KEY\] \|\| \{\}, fields\)/.test(JS), '写入前先合并已存配置');
-  ok(/if \(!err && on\) showAdblockTip\(\)/.test(JS), '开启夸克免登录时弹提示');
-  ok(/function saveEdgeOnly/.test(JS) === false, '无感下载不与免登录共用整包保存');
+  ok(!/quarkNoLogin|douyinNoLogin|showAdblockTip/.test(JS), '不再有免登录开关与提示逻辑');
 });
 
-t('新标签页：可隐藏快捷方式', function () {
+t('新标签页：快捷方式默认关闭，首次开启才创建 Tab-Bookmark 目录', function () {
   var O = readExt('prism-options.js');
   var OH = readExt('prism-options.html');
   var N = readExt('newtab.js');
   var NH = readExt('newtab.html');
   var P = readExt('prism-popup.html');
   var PJ = readExt('prism-popup.js');
-  ok(/id="hideShortcuts"/.test(OH) && /aria-label="隐藏快捷方式"/.test(OH), '设置页有独立开关');
-  ok(/id="hideShortcuts"/.test(P) && /aria-label="隐藏快捷方式"/.test(P), '工具栏面板也有同一个开关');
-  ok(/\$\('hideShortcuts'\)\.checked = !!cfg\.hideShortcuts/.test(O), '设置页读取同一字段');
-  ok(/updateExt\(\{ hideShortcuts: \$\('hideShortcuts'\)\.checked \}\)/.test(O), '设置页切换即时写入');
-  ok(/\$\('hideShortcuts'\)\.checked = !!c\.hideShortcuts/.test(PJ), '面板读取同一字段');
-  ok(/updateExt\('hideShortcuts', e\.target\.checked\)/.test(PJ), '面板切换即时写入');
-  ok(/classList\.toggle\('hide-shortcuts', !!c\.hideShortcuts\)/.test(N), '新标签页按配置切换隐藏类');
-  ok(/body\.hide-shortcuts \.shortcuts \{ display: none; \}/.test(NH), '隐藏时整块不占位');
-  ok(/function startShortcuts\(\)/.test(N) && /if \(!hiddenCfg\) startShortcuts\(\)/.test(N), '隐藏时不启动书签读取');
-  ok(/if \(hiddenCfg\) return;/.test(N), '隐藏状态下书签事件也不会创建目录');
+  ok(/id="showShortcuts"/.test(OH) && /aria-label="快捷方式"/.test(OH), '设置页开关名为「快捷方式」');
+  ok(/>快捷方式</.test(OH) && !/隐藏快捷方式|hideShortcuts/.test(OH), '设置页不再出现「隐藏快捷方式」');
+  ok(/id="showShortcuts"/.test(P) && /aria-label="快捷方式"/.test(P) && !/隐藏快捷方式|hideShortcuts/.test(P), '工具栏面板同步改名');
+  ok(/<div class="row-title">快捷方式<\/div>/.test(P), '面板行标题为「快捷方式」');
+  ok(/\$\('showShortcuts'\)\.checked = !!cfg\.showShortcuts/.test(O), '设置页默认关闭（缺省为 false）');
+  ok(/updateExt\(\{ showShortcuts: \$\('showShortcuts'\)\.checked \}\)/.test(O), '设置页切换即时写入');
+  ok(/\$\('showShortcuts'\)\.checked = !!c\.showShortcuts/.test(PJ), '面板读取同一字段');
+  ok(/updateExt\('showShortcuts', e\.target\.checked\)/.test(PJ), '面板切换即时写入');
+  ok(!/cardShortcuts'\)\.hidden/.test(O), '快捷方式卡片常驻，关闭时仍可开启');
+  ok(/classList\.toggle\('hide-shortcuts', !c\.showShortcuts\)/.test(N), '新标签页按开关取反切换隐藏类');
+  ok(/body\.hide-shortcuts \.shortcuts \{ display: none; \}/.test(NH), '关闭时整块不占位');
+  ok(/enabledCfg = !!\(res && res\[EXT_KEY\] && res\[EXT_KEY\]\.showShortcuts\)/.test(N), '读取 showShortcuts，缺省关闭');
+  ok(/if \(enabledCfg\) startShortcuts\(\);/.test(N), '开启后才启动书签读取与建目录');
+  ok(/if \(!enabledCfg\) return;/.test(N), '关闭状态下书签事件也不会创建目录');
+  ok(/if \(!enabledCfg\) \{[\s\S]{0,120}\} else \{\s*startShortcuts\(\);/.test(N), '首次开启时才创建 Tab-Bookmark 目录');
+  ok(!/catch \(e\) \{[\s\S]{0,80}startShortcuts\(\);/.test(N), '读不到配置时按默认关闭处理，不建目录');
 });
 
 t('可见名称统一为「深度概览」', function () {
@@ -1138,7 +1128,7 @@ t('可见名称统一为「深度概览」', function () {
   var O = readExt('prism-options.js');
   var P = readExt('prism-popup.html');
   var B = readExt('prism-background.js');
-  ok(/<h2>深度概览<\/h2>/.test(H), '设置页卡片标题为深度概览');
+  ok(/<h3>深度概览<\/h3>/.test(H), '设置页卡片标题为深度概览');
   ok(!/>DeepGlean</.test(H), '设置页不再出现旧名称标题');
   ok(/请填写 DeepSeek API Key/.test(O), '设置页提示简洁');
   ok(/<div class="row-title">深度概览<\/div>/.test(P), '弹窗可见标题为深度概览');
@@ -1246,27 +1236,29 @@ t('放大镜与 Logo 同逻辑：空输入回引擎首页，有输入等同回�
   ok(/submitSearch\(\);/.test(fn), '有输入走回车路径');
 });
 
-t('新标签页板块：搜索框 / 快捷方式 / 语音输入各自成块，关闭即收起', function () {
+t('新标签页板块：搜索框 / 快捷方式 / 语音输入各自成块，语音关闭即收起', function () {
   var H = readExt('prism-options.html');
   var O = readExt('prism-options.js');
   var start = H.indexOf('id="pageNewtab"');
   var page = H.slice(start, H.indexOf('</section>', start));
-  var cards = page.match(/<h2>[^<]+<\/h2>/g) || [];
-  eq(cards.join('|'), '<h2>搜索框</h2>|<h2>快捷方式</h2>|<h2>语音输入</h2>',
+  var cards = page.match(/<h3>[^<]+<\/h3>/g) || [];
+  eq(cards.join('|'), '<h3>搜索框</h3>|<h3>快捷方式</h3>|<h3>语音输入</h3>',
     '三个板块的名称与顺序');
+  ok(/<div class="card-grid grid-newtab">/.test(page), '三张卡片放在自适应网格里');
 
   var searchCard = page.slice(0, page.indexOf('id="cardShortcuts"'));
   ok(searchCard.indexOf('id="newtabEngine"') > 0, '搜索引擎在搜索框板块');
   ok(searchCard.indexOf('id="newtabSuggest"') > 0, '联想来源在搜索框板块');
   var scCard = page.slice(page.indexOf('id="cardShortcuts"'), page.indexOf('id="cardVoice"'));
-  ok(scCard.indexOf('id="hideShortcuts"') > 0, '隐藏快捷方式独立成块');
+  ok(scCard.indexOf('id="showShortcuts"') > 0, '快捷方式独立成块');
   ok(scCard.indexOf('id="newtabEngine"') < 0, '快捷方式板块不含搜索配置');
+  ok(!/cardShortcuts'\)\.hidden/.test(O), '快捷方式卡片不随开关收起，关闭时仍可开启');
 
-  // 关闭即收起：快捷方式隐藏时整块不出现，语音同理
-  ok(/\$\('cardShortcuts'\)\.hidden = !!cfg\.hideShortcuts/.test(O), '加载时按开关收起快捷方式块');
-  ok(/changes\[EXT_KEY\][\s\S]{0,80}cardShortcuts/.test(O), '切换后即时收起快捷方式块');
+  // 语音关闭即收起；快捷方式开关就在本卡内，始终保留
   ok(/\$\('cardVoice'\)\.hidden = !!\(res\.voiceConfig && res\.voiceConfig\.enabled === false\)/.test(O),
-    '语音块同样按开关收起');
+    '语音块按开关收起');
+  ok(/changes\[EXT_KEY\][\s\S]{0,120}\$\('showShortcuts'\)\.checked = !!ext\.showShortcuts/.test(O),
+    '其它页切换快捷方式时同步开关状态');
 });
 
 t('语音开关：关闭后不出现语音入口，原位置显示搜索', function () {
@@ -1326,7 +1318,7 @@ t('文案一致性：下拉选项不带省略号，同一概念同一个词', fu
   // 下拉选项是值，不是动作：省略号只留给进行中的状态（正在聆听…）
   ok(!/自定义…/.test(H + J), '不存在「自定义…」');
   ok(/<option value="custom">自定义<\/option>/.test(H), 'AI 供应商的「自定义」');
-  ok(/<option value="' \+ CUSTOM_OPT \+ '">自定义<\/option>/.test(J), '模型与语音下拉的「自定义」');
+  ok(/CUSTOM_OPT/.test(J) && /textContent = '自定义'/.test(J) && /createElement\('option'\)/.test(J), '模型与语音下拉的「自定义」（DOM 构建，不拼 HTML）');
 
   // 同一概念同一个词：服务商、API Key、API 地址
   ok(H.indexOf('服务提供商') < 0, '不再混用「服务提供商」');
@@ -1342,7 +1334,7 @@ t('语音设置：自定义供应商从列表进入，导入框按需出现', fu
   var J = readExt('prism-options.js');
 
   // 「自定义」是下拉里的一项，导入框默认隐藏
-  ok(/<option value="' \+ CUSTOM_OPT \+ '">自定义<\/option>/.test(J), '下拉含「自定义」入口');
+  ok(/customOpt\.value = CUSTOM_OPT/.test(J) && /customOpt\.textContent = '自定义'/.test(J), '下拉含「自定义」入口');
   ok(/<div class="row" id="voiceCustomRow" hidden>/.test(H), '导入框默认隐藏');
   ok(/\$\('voiceCustomRow'\)\.hidden = !custom/.test(J), '仅选中自定义时显示导入框');
 
@@ -1354,7 +1346,7 @@ t('语音设置：自定义供应商从列表进入，导入框按需出现', fu
   ok(/\$\('voiceDelete'\)\.disabled = !isImported\(id\)/.test(J), '非导入项时删除按钮禁用');
 
   // 文案里不出现实现与部署细节
-  var card = H.slice(H.indexOf('<h2>语音输入</h2>'), H.indexOf('</section>', H.indexOf('<h2>语音输入</h2>')));
+  var card = H.slice(H.indexOf('<h3>语音输入</h3>'), H.indexOf('</section>', H.indexOf('<h3>语音输入</h3>')));
   ['voice.js', '配置表', '加一条记录', '不随扩展分发', '整段录音', '合规性自行确认'].forEach(function (k) {
     ok(card.indexOf(k) < 0, '界面文案不含「' + k + '」');
   });
@@ -1411,6 +1403,11 @@ t('语音：走用户自备凭据，配置表驱动，无内置端点', function
     { id: 'x3', kind: 'nope', endpoint: 'https://ok.test/' }
   ]);
   eq(okIds.join(','), 'x1', '只接受合法的导入项');
+  // 本地部署的语音服务通常不配证书：multipart 允许 http，azure-ws 允许 ws；协议须与 kind 对应
+  ok(Vo.sanitize({ id: 'lx', kind: 'multipart', endpoint: 'http://127.0.0.1:8000/v1/audio/transcriptions' }), 'multipart 允许 http 端点');
+  ok(Vo.sanitize({ id: 'lw', kind: 'azure-ws', endpoint: 'ws://127.0.0.1:9000/v1' }), 'azure-ws 允许 ws 端点');
+  eq(Vo.sanitize({ id: 'lx2', kind: 'multipart', endpoint: 'ws://127.0.0.1:9000/v1' }), null, 'multipart 不接受 ws 端点');
+  eq(Vo.sanitize({ id: 'lw2', kind: 'azure-ws', endpoint: 'http://127.0.0.1:8000/v1' }), null, 'azure-ws 不接受 http 端点');
   eq(Vo.providers.deepseek.label, 'DeepSeek', '内置项不被覆盖');
   ok([].every.call([Vo.providers.deepseek.endpoint], function (u) { return u.indexOf('evil.test') < 0; }),
     '内置项端点未被篡改');
@@ -1419,12 +1416,394 @@ t('语音：走用户自备凭据，配置表驱动，无内置端点', function
   var sn = Vo.sanitize({ id: 'yy', kind: 'multipart', endpoint: 'https://a.test/', extra: 'x' });
   ok(sn && !sn.extra,
     '白名单外的字段被丢弃');
+  var sl = Vo.sanitize({ id: 'zz', label: '<img src=x onerror=alert(1)>坏名字</b>', kind: 'multipart', endpoint: 'https://a.test/' });
+  ok(sl && !/[<>"'`]/.test(sl.label) && sl.label.length <= 40 && sl.label.length > 0, '导入项 label 去标记字符并限长');
+  eq(Vo.sanitize({ id: 'yy2', kind: 'multipart', endpoint: 'https://a.test/' }).label, 'yy2', '未填 label 时回退为 id');
   Vo.resetCustom();
   eq(Vo.ids().join(','), Vo.builtinIds.join(','), 'resetCustom 后只剩内置项');
 
   // 6) 未配置时麦克风默认隐藏（HTML 里就是 hidden，脚本再按配置显示）
   ok(/id="mic"[^>]*hidden/.test(H), 'mic 按钮默认 hidden');
   ok(/loadVoiceCfg\(\);/.test(N), '载入配置后才决定是否显示');
+});
+
+t('关于 · Browser Info 与分享报告', function () {
+  var H = readExt('prism-options.html');
+  var J = readExt('prism-options.js');
+  var U = readExt('ua-report.js');
+  var B = readExt('browser-info.js');
+  var M = JSON.parse(readExt('manifest.json'));
+  var T = readExt('ui-tokens.css');
+  var C = readExt('themes.css');
+  var si = H.indexOf('<section class="page" data-page="about">');
+  var S = H.slice(si, H.indexOf('</section>', si));
+  var bStart = S.indexOf('id="cardBrowser"');
+  var b = S.slice(bStart, S.indexOf('<div class="card">', bStart));
+  var sq = b.indexOf('id="subQuick"'), ma = b.indexOf('id="subAdv"'), mu = b.indexOf('id="subUA"'), mp = b.indexOf('id="subPrivacy"');
+  var q = b.slice(sq, ma), advHtml = b.slice(ma, mu), uaHtml = b.slice(mu, mp), pvHtml = b.slice(mp);
+
+  // 单一超大板块：Browser Info（含 Quick Info、先进支持、User-Agent、隐私状态四个小节）
+  ok(/<h3>Browser Info<\/h3>/.test(b) && !/User-Agent Info/.test(S) && !/id="cardQuick"/.test(S) && (S.match(/card-full/g) || []).length === 1, '关于页只有一张 Browser Info 超大卡');
+  ok(sq > 0 && ma > sq && mu > ma && mp > mu && (b.match(/class="bi-sub"/g) || []).length === 4, '四个小节依次是 Quick Info、先进支持、User-Agent、隐私状态');
+  ok(/<h4 class="bi-sub-title">Quick Info<\/h4>/.test(q), 'Quick Info 是 Browser Info 的第一个小节标题');
+  ok(/<span class="bi-hero-label">内核版本<\/span>/.test(q) && /<span class="bi-hero-label">操作系统版本<\/span>/.test(q), 'Quick Info 第一行是内核版本与操作系统版本');
+  ok(/id="biEngineLogo"[\s\S]{0,300}id="biEngineVal"[\s\S]{0,420}id="biOSLogo"[\s\S]{0,300}id="biOSVal"/.test(q), '内核与系统各带 Logo、版本与补充说明');
+  ok(!/id="uaBrowser"|id="uaVersion"|id="uaPlatform"|id="uaDevice"|id="uaArch"/.test(q), '不再罗列浏览器 / 平台 / 设备 / 架构等零散字段');
+  ok(!/屏幕|像素比|处理器/.test(q), '环境指标不进入面板');
+  ok(/id="biLang"/.test(q) && /id="biAccel"/.test(q) && /id="biZone"/.test(q) && /id="biNet"/.test(q) && /id="biProxy"/.test(q) && /id="biAccount"/.test(q), 'Quick Info 行区展示语言、硬件加速、时区、网络、代理状态、浏览器账号');
+  ok(!/DNS 地址|加密 DNS|组策略|默认浏览器|版本更新/.test(q), '扩展读不到的项（DNS / 加密 DNS / 组策略 / 默认浏览器 / 版本更新）不放进界面');
+  ok(!/id="uaShare"/.test(q), '分享按钮不在 Quick Info 小节头部');
+  ok(/<h4 class="bi-sub-title">先进支持<\/h4>/.test(advHtml) && !/浏览器能力/.test(S), '「浏览器能力」更名为「先进支持」');
+  ok(/<h4 class="bi-sub-title">User-Agent<\/h4>/.test(uaHtml) && /<code id="uaRaw">—<\/code>/.test(uaHtml) && /<button[^>]*id="uaCopy"[^>]*>复制 UA<\/button>/.test(uaHtml), 'User-Agent 小节展示原始字符串与复制按钮');
+  ok(/<h4 class="bi-sub-title">隐私状态<\/h4>/.test(pvHtml) && /id="biPrivacyGrid"/.test(pvHtml) && /id="biPrivMeta"/.test(pvHtml), '隐私状态小节');
+  ok(/<button[^>]*id="uaShare"[^>]*>分享<\/button>/.test(b) && /<button[^>]*class="primary"[^>]*id="uaShare"|<button[^>]*id="uaShare"[^>]*class="primary"/.test(b), '分享按钮为主操作，放在 Browser Info 卡头');
+  ok(!/加密DNS|secureDns|dnsOverHttps/i.test(B), '不伪造读不到的加密 DNS');
+  ok(/<div class="bi-toast" id="uaStatus" role="status" aria-live="polite"><\/div>/.test(H) && !/bi-share/.test(H), '分享 / 复制反馈改用底部居中 toast，不占卡片头部');
+  ok(/\.grid-about \.card-full \{ grid-column: 1 \/ -1; \}/.test(H) && !/\.card-ua/.test(H), 'Browser Info 大卡在关于网格中整宽');
+  ok(/\.bi-subs \{ display: flex; flex-direction: column; gap: var\(--ui-gap-block\); \}/.test(H) && /\.bi-sub \{[^}]*padding: var\(--ui-pad-card\);[^}]*background: var\(--ui-surface\);[^}]*\}/.test(H) && /\.bi-sub-title \{/.test(H) && /#cardBrowser > \.card-head \{ margin-bottom: var\(--ui-gap-card\); \}/.test(H), '小节是线框面板，节间 20px / 内边距 20px，卡头下留 16px');
+  ok(/\.bi-ua-box code \{[^}]*font-family: var\(--ui-font-mono\)/.test(H), '原始 UA 等宽');
+  ok(/<script src="ua-report\.js"><\/script>\s*<script src="browser-info\.js"><\/script>\s*<script src="engines\.js"><\/script>/.test(H), '检测与报告脚本在业务脚本之前加载');
+
+  // 品牌与系统标识：内联 symbol 覆盖浏览器与系统
+  ['chrome', 'chromium', 'edge', 'firefox', 'safari', 'opera', 'huawei', 'globe', 'windows', 'apple', 'linux', 'android', 'harmony', 'chromeos'].forEach(function (id) {
+    ok(H.indexOf('id="bi-logo-' + id + '"') > 0, '标识 symbol：' + id);
+  });
+  ok(/function browserLogo\(/.test(B) && /case 'Microsoft Edge': return 'edge'/.test(B) && /case 'Firefox': return 'firefox'/.test(B) && /case '华为浏览器': return 'huawei'/.test(B), '内核 Logo 按浏览器品牌映射');
+  ok(/bi-logo-chrome" viewBox="0 0 256 256"><path fill="#fff"/.test(H) && /bi-logo-linux" viewBox="0 0 256 295"><defs>/.test(H) && /bi-logo-apple" viewBox="0 0 256 315"><path fill="currentColor"/.test(H), '浏览器与系统标识使用现成品牌图形（SVG Logos），Apple 用 currentColor 跟随主题');
+  ok(/bi-logo-harmony" viewBox="0 0 24 24"><path fill="currentColor"/.test(H) && /bi-logo-chromeos" viewBox="0 0 24 24"><path d=/.test(H), '鸿蒙使用官方字标、ChromeOS 使用现成笔记本图形，均跟随文字色');
+  ok(!/bi-g-edge|bi-g-ff|bi-g-safari|bi-g-opera|bi-g-harmony/.test(H), '不再保留手绘品牌标识的渐变定义');
+  ok(/var vb = sym\.getAttribute\('viewBox'\)/.test(U) && /iw = img\.naturalWidth \|\| img\.width \|\| 1/.test(U) && /Math\.min\(inner \/ iw, inner \/ ih\)/.test(U), '画布按各标识自身 viewBox 与宽高比居中绘制，不拉伸');
+  ok(/logo = 'windows'/.test(B) && /logo = 'apple'/.test(B) && /logo = 'linux'/.test(B) && /logo = 'android'/.test(B) && /logo = 'harmony'/.test(B), '系统 Logo 按操作系统映射');
+
+  // 权限：privacy 读隐私开关；proxy 读代理模式；identity.email 读账号登录态
+  ok(Array.isArray(M.permissions) && ['privacy', 'proxy', 'identity', 'identity.email'].every(function (x) { return M.permissions.indexOf(x) >= 0; }), '清单声明 privacy / proxy / identity.email 权限');
+  ok(/chrome\.proxy\.settings/.test(B) || /chrome\.proxy/.test(B), '代理状态经 chrome.proxy.settings 读取');
+  ok(/getProfileUserInfo\(\{ accountStatus: status \}\)/.test(B) && /'ANY'/.test(B) && /'SYNC'/.test(B), '账号状态经 chrome.identity.getProfileUserInfo 的 ANY / SYNC 读取');
+
+  // 检测脚本：先进支持只列重要能力与最新技术
+  ['id: \'prompt\'', 'Prompt API', 'id: \'aiTasks\'', '内置 AI 任务 API', 'id: \'webnn\'', 'WebNN', 'id: \'webmcp\'', 'WebMCP',
+   'id: \'webgpu\'', 'id: \'wasm\'', 'id: \'webcodecs\'', 'id: \'webrtc\'', 'WebRTC',
+   'id: \'screen\'', '屏幕捕捉 API', 'id: \'webtransport\'', 'WebTransport', 'id: \'wsstream\'', 'WebSocketStream', 'id: \'speculation\'', 'Speculation Rules API',
+   'id: \'fsa\'', '文件系统访问 API', 'File System Access API，读写本地文件与目录。', 'id: \'opfs\'', 'OPFS', 'id: \'xr\'', 'WebXR Device API', 'id: \'passkeys\'', '通行密钥', 'id: \'fedcm\'', 'FedCM', 'id: \'digitalCred\'', 'Digital Credentials API',
+   'id: \'usb\'', 'WebUSB API', 'id: \'serial\'', 'Web Serial API', 'id: \'hid\'', 'WebHID API', 'id: \'bluetooth\'', 'Web Bluetooth API',
+   'id: \'webaudio\'', 'Web Audio API', 'id: \'install\'', 'Web Install API'].forEach(function (s) {
+    ok(B.indexOf(s) > 0, '先进支持条目：' + s);
+  });
+  ok(!/id: 'connected'/.test(B.split('var FEATURE_FOLDERS')[0]) && /FEATURE_FOLDERS/.test(B) && /id: 'connected', kind: 'google', title: 'Connected Devices'/.test(B) && /连接或输出至设备。/.test(B) &&
+     /group: 'connected'/.test(B) && (B.match(/group: 'connected'/g) || []).length === 5, 'Connected Devices 是折叠分组：五项仍各自独立检测，点击展开全部');
+  ok(!/Web Share|Clipboard|Service Worker|Notifications|Dark Mode/.test(B), '不再展示旧版泛用能力清单');
+  ok(!/tag:|'最新'|'重要'|adv-tag/.test(B) && !/adv-tag/.test(H) && !/adv-tag|ftag/.test(U) && !/adv-tag/.test(J), '先进支持不把筛选标准做成界面标签');
+
+  // 隐私状态：chrome.privacy 全部非弃用布尔项 + WebRTC 策略 + DNT/GPC（共 20 项）
+  ['services.safeBrowsingExtendedReportingEnabled', 'services.searchSuggestEnabled', 'services.spellingServiceEnabled', 'services.translationServiceEnabled', 'network.networkPredictionEnabled', 'services.alternateErrorPagesEnabled', 'network.webRTCIPHandlingPolicy', 'websites.doNotTrackEnabled', 'websites.thirdPartyCookiesAllowed', 'websites.referrersEnabled', 'websites.hyperlinkAuditingEnabled', 'websites.protectedContentEnabled', 'websites.topicsEnabled', 'websites.fledgeEnabled', 'websites.adMeasurementEnabled', 'services.safeBrowsingEnabled', 'services.autofillAddressEnabled', 'services.autofillCreditCardEnabled', 'services.passwordSavingEnabled'].forEach(function (p) {
+    ok(B.indexOf(p) > 0, '隐私选项：' + p);
+  });
+  ok(!/privacy\.services\.autofillEnabled|services\.autofillEnabled/.test(B), '不读取已弃用的 services.autofillEnabled');
+  ok(/function webrtcLeak\(/.test(B) && /function candidateAddr\(/.test(B) && /function webrtcDisplay\(/.test(B) && !/type: 'leak'/.test(B) && !/WebRTC 实际暴露/.test(B) && /Promise\.all\(\[lookup\(def\.path\), leakPromise\]\)/.test(B), 'WebRTC 策略与实测合并为同一项（策略作主值与语气，实测写进说明）');
+  ok(!/deviceChecks|设备特征暴露|屏幕特征|处理器与内存|触控能力|group: 'device'/.test(B), '不展示设备特征（屏幕 / 处理器 / 触控）');
+  ok(/type: 'gpc'/.test(B) && /navigator\.globalPrivacyControl/.test(B), '全球隐私控制读取 navigator 信号');
+  ok(/PRIVACY_GROUPS/.test(B) && /遥测与网络服务/.test(B) && /连接与追踪/.test(B) && /隐私沙盒广告/.test(B) && /浏览器数据与防护/.test(B) && /group: 'report'/.test(B) && /group: 'track'/.test(B) && /group: 'ads'/.test(B) && /group: 'local'/.test(B) && !/group: 'device'/.test(B), '隐私状态分四组：遥测与网络服务 / 连接与追踪 / 隐私沙盒广告 / 浏览器数据与防护');
+  ok(/onTone: 'ok', offTone: 'warn'/.test(B), '安全浏览为防护项：开启为绿、关闭才需留意');
+  ok(/function privacyApi\(\)/.test(B) && /readSetting\(/.test(B) && /if \(!got\) continue;/.test(B), '读不到的隐私项直接跳过，不显示猜测值');
+  ok(/webrtcPolicy/.test(B) && /disable_non_proxied_udp/.test(B) && /default_public_interface_only/.test(B), 'WebRTC IP 策略映射');
+
+  // 令牌与主题：告警色与标签圆角随四套主题
+  ok(/--ui-warn: #9d5d00/.test(T) && !/--ui-chip-radius/.test(T), 'Fluent 默认告警色令牌，无多余标签圆角令牌');
+  ok(/--ui-warn: #b06000/.test(C) && /--ui-warn: #9a5b00/.test(C) && /--ui-warn: #b25e00/.test(C), 'Chrome / Acorn / Immersive 覆盖告警色');
+  ok(!/--ui-chip-radius/.test(C), '主题不再保留未使用的标签圆角令牌');
+  ok(/\.pv-item\[data-tone="warn"\] \.pv-state \{ color: var\(--ui-warn\); \}/.test(H) && /\.pv-item\[data-tone="ok"\] \.pv-state \{ color: var\(--ui-ok\); \}/.test(H) && !/\.pv-dot/.test(H), '隐私状态文字按语气着色，不用整块底色');
+  ok(/\.pv-item \{[\s\S]{0,140}display: flex; align-items: flex-start; gap: var\(--ui-gap-attach\);/.test(H) && /\.pv-mark \{[\s\S]{0,180}width: 18px; height: 18px; margin-top: 1px;[\s\S]{0,160}border-radius: 50%;/.test(H) && /\.pv-item\[data-tone="ok"\] \.pv-mark \{[^}]*background: var\(--ui-ok\);/.test(H) && /\.pv-item\[data-tone="warn"\] \.pv-mark \{[^}]*background: var\(--ui-warn\);/.test(H) && /\.pv-item\[data-tone="neutral"\] \.pv-mark::after \{[\s\S]{0,80}background: var\(--ui-text-3\);/.test(H) && /\.pv-item\[data-tone="warn"\] \.pv-mark::after \{[\s\S]{0,100}width: 1\.5px; height: 8px; border-radius: 1px; background: var\(--ui-on-accent\);/.test(H), '隐私状态改成先进支持同款圆点标记：18px 圆（ok 绿底白勾 / warn 橙底白竖线 / neutral 灰框横线）');
+  ok(/class="pv-legend"/.test(H) && /<i class="warn"><\/i>注意<\/span>/.test(H) && /<i class="ok"><\/i>友好<\/span>/.test(H) && /<i class="neutral"><\/i>默认<\/span>/.test(H) && /\.pv-legend i\.warn \{ background: var\(--ui-warn\); \}/.test(H) && /\.pv-legend i\.ok \{ background: var\(--ui-ok\); \}/.test(H) && /\.pv-legend i\.neutral \{ background: var\(--ui-text-3\); \}/.test(H) && !/开启 \/ 需留意/.test(H) && !/橙色表示开启或需留意/.test(H), '隐私状态用与先进支持同款图例，文案精简为 注意 / 友好 / 默认（橙 / 绿 / 灰）');
+  ok(/var pLgX = hx \+ 106/.test(U) && /t\.warn, '注意'/.test(U) && /t\.ok, '友好'/.test(U) && /t\.strokeStrong, '默认'/.test(U) && !/开启 \/ 需留意/.test(U), '分享图隐私状态标题行带同款图例（注意 / 友好 / 默认）');
+  ok(/\.adv-desc \{[\s\S]{0,160}text-wrap: pretty;/.test(H) && /\.pv-desc \{[\s\S]{0,160}text-wrap: pretty;/.test(H), '说明文字用 text-wrap: pretty 避免末行孤字');
+  ok(/\.bi-meta \{[\s\S]{0,200}font-variant-numeric: tabular-nums;/.test(H), '计数用等宽数字');
+  ok(/\.adv-folder:hover \{ background-image: linear-gradient\(var\(--ui-fill-neutral\), var\(--ui-fill-neutral\)\); \}/.test(H) && /\.adv-folder:hover \.adv-chevron \{ border-color: var\(--ui-text-2\); \}/.test(H), 'Connected Devices 折叠磁贴有悬停 / 按下反馈');
+  ok(/var lgX = bIn \+ 106/.test(U) && /var pLgX = hx \+ 106/.test(U) && /var lgX2 = lgX \+ 8 \+ ctx\.measureText\('W3C 标准'\)\.width \+ 16;/.test(U), '海报两处图例与标题间距加宽（圆点左缘距标题 14px），两枚图例间距按文字实测宽度计算');
+  ok(/\.pv-groups \{ display: flex; flex-direction: column; gap: var\(--ui-gap-block\); \}/.test(H) && /\.pv-group-title \{/.test(H) && /\.pv-grid \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); gap: var\(--ui-gap-card-tight\); \}/.test(H) && /\.pv-item \{[\s\S]{0,120}padding: var\(--ui-gap-card-tight\);[\s\S]{0,100}background: var\(--ui-surface-muted\);/.test(H) && !/\.pv-group \{/.test(H) && /\.pv-head \{ display: flex; align-items: baseline; justify-content: space-between; gap: var\(--ui-gap-attach\); \}/.test(H), '隐私状态：每项是一块淡色无边色块（同先进支持），按组用标题分隔，不再有整组底色');
+  ok(/\.bi-hero, \.bi-facts \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); gap: var\(--ui-gap-card-tight\); \}/.test(H) && /\.bi-tile \{[^}]*border: 0;[^}]*background: var\(--ui-surface-muted\);[^}]*\}/.test(H), 'Quick Info 小节：两张主卡 + 四张事实小卡，都是淡色无边色块');
+  ok(/\.adv-item \{[\s\S]{0,180}padding: var\(--ui-gap-card-tight\);[\s\S]{0,120}background: var\(--ui-surface-muted\);/.test(H) && /\.adv-grid \{ display: grid; grid-template-columns: repeat\(4, minmax\(0, 1fr\)\); gap: var\(--ui-gap-card-tight\); \}/.test(H), '先进支持二十四项：折叠时 19 + 分组 = 4 列 × 5 行，展开时 5 项子网格');
+  ok(!/id: 'accel'/.test(B) && /kind: 'google'/.test(B) && /kind: 'w3c'/.test(B), '先进支持不再混入综合判断项（硬件加速留在 Quick Info），每项标注 W3C 或 Google 主导');
+  ok(/data-kind', f\.kind \|\| 'w3c'/.test(J) && /conic-gradient\(from 210deg, #4285f4/.test(H) && /adv-legend/.test(H) && /W3C 标准/.test(H) && /Google 主导 \/ 社区草案/.test(H), 'Google 主导条目用炫彩圆点，W3C 条目保持原样式，并给出图例');
+  ok(/info\.featureCount \+ ' \/ ' \+ allFeats\.length \+ ' 项可用'/.test(J) && /allFeats\.filter\(function \(f\) \{ return !f\.group; \}\)/.test(J) && /var onCount = kids\.filter\(function \(k\) \{ return k\.on; \}\)\.length;/.test(J), '总数与可用数按 24 个 API 计算：折叠组本身不计数，展开后 5 项各自计数');
+  ok(/adv-folder/.test(J) && /aria-expanded/.test(J) && /advKids\.hidden = open/.test(J) && /featureFolders/.test(J) && /id="biAdvChildren" hidden/.test(H) && /\.adv-children \{[\s\S]{0,120}grid-template-columns: repeat\(5, minmax\(0, 1fr\)\);/.test(H) && /\.adv-children\[hidden\] \{ display: none; \}/.test(H), 'Connected Devices 渲染为可折叠分组：默认收起，点击 / 键盘展开 5 项子网格');
+  ok(/function drawMark\(ctx, t, cx, cy, on, rainbow\)/.test(U) && /createConicGradient/.test(U) && /feats\[ai\]\.kind === 'google'/.test(U) && /W3C 标准/.test(U) && /Google 主导 \/ 社区草案/.test(U), '分享图同样按归属绘制炫彩圆点并带图例');
+  ok(/\.bi-ua-box \{[^}]*border: 0;[^}]*background: var\(--ui-surface-muted\);[^}]*\}/.test(H), 'User-Agent 原文放在淡色无边色块里');
+  ok(/@container \(max-width: 860px\) \{[\s\S]{0,160}\.adv-grid \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/.test(H), '先进支持 / 隐私状态网格随容器宽度收窄');
+
+  // 全局细节：授权页焦点与提示色、状态 live region、细滚动条、测试连接文案统一
+  var PERM = readExt('permission.html'), PERMJ = readExt('permission.js'), POP = readExt('prism-popup.html');
+  ok(/button:focus-visible \{ outline: 2px solid var\(--ui-accent\); outline-offset: 2px; \}/.test(PERM) && /#msg\[data-tone="err"\] \{ color: var\(--ui-danger\); \}/.test(PERM) && /#msg\[data-tone="ok"\] \{ color: var\(--ui-ok\); \}/.test(PERM) && /msg\.setAttribute\('data-tone', 'err'\)/.test(PERMJ) && /msg\.setAttribute\('data-tone', 'ok'\)/.test(PERMJ) && /<div id="msg" role="status"><\/div>/.test(PERM), '麦克风授权页：补焦点环，等待 / 成功 / 失败三态按语气着色并带 live region');
+  ok(/html \{ scrollbar-width: thin; scrollbar-color: var\(--ui-stroke-strong\) transparent; \}/.test(H) && /scrollbar-width: thin; scrollbar-color: var\(--ui-stroke-strong\) transparent; \}/.test(POP) && /<span class="status" id="status" role="status"><\/span>/.test(H) && /id="statusSave" role="status"/.test(H) && /id="fetchStatus" role="status"/.test(H) && /id="voiceImportStatus" role="status"/.test(H), '设置页与弹窗统一细滚动条；测试 / 保存状态声明为 role=status');
+  ok(/setStatus\('status', '正在测试…'\)/.test(J) && /setStatus\('status', '已连接：'/.test(J) && /setStatus\('status', '连接失败：/.test(J) && /setStatus\('fetchStatus', '连接失败：/.test(J) && /setStatus\('voiceImportStatus', '连接失败：/.test(J) && !/连接测试中|测试失败：/.test(J), '三处「测试连接」状态文案统一为 正在测试… / 已连接 / 连接失败：原因');
+
+  ok(/<symbol id="bi-logo-ladybird" viewBox="-2179 -1774 4358 3548">/.test(H) && /id="bi-lb-a" /.test(H) && /stroke="url\(#bi-lb-f\)"/.test(H) && /fill="none" stroke-width="225"/.test(H) && /case 'Ladybird': return 'ladybird'/.test(B), 'Ladybird 官方 logomark 已内联为 symbol（渐变 id 带 bi-lb- 前缀，属性自包含以支持海报 canvas 渲染）');
+  // 脚本联动：采集 / 绘制 / 分享 / 面板渲染
+  ok(/window\.UAReport = \{/.test(U) && /parseUA: parseUA/.test(U) && /collect: collect/.test(U) && /buildBlob: buildBlob/.test(U) && /shareReport: shareReport/.test(U), 'UAReport 暴露解析 / 采集 / 生成 / 分享');
+  ok(/window\.BrowserInfo = \{/.test(B) && /inspect: inspect/.test(B) && /featuresSync: featuresSync/.test(B), 'BrowserInfo 暴露检测与同步能力');
+  ok(/window\.BrowserInfo && window\.BrowserInfo\.featuresSync/.test(U) && /ctx\.fillText\('先进支持'/.test(U), '分享图与面板共用先进支持判定');
+  ok(/var compact = feats\.length > 12;/.test(U) && /var acols = compact \? 4 : 3;/.test(U) && /var maxShow = compact \? 28 : 12;/.test(U) && /var dense = feats\.length > 24;/.test(U), '分享图先进支持超过 12 项时改为 4 列紧凑卡，超过 24 项进一步收紧行高');
+  ok(/collectAsync: collectAsync/.test(U) && /base\.bi = bi/.test(U) && /var bi = info\.bi \|\| \{\}/.test(U), '分享图重新采集 BrowserInfo.inspect()，与面板读同一份数据');
+  ok(/ctx\.fillText\('Browser Info', PAD \+ 66, 84\)/.test(U) && /ctx\.fillText\('内核版本'/.test(U) && /ctx\.fillText\('操作系统版本'/.test(U) && /ctx\.fillText\('隐私状态'/.test(U), '分享图包含标题、内核 / 系统与隐私状态，与面板一致');
+  ok(/ctx\.fillText\('先进支持', bIn, row1Y \+ 42\)/.test(U) && /bi\.privacySummary/.test(U) && /groups\.forEach\(function \(g\) \{[\s\S]{0,120}pOrdered\.push\(p\)/.test(U), '分享图展示先进支持、隐私项（按组顺序排列）与需留意计数');
+  ok(/var W = 1620, H = 1080;/.test(U) && /var scale = 1\.5;/.test(U) && /canvas\.width = Math\.round\(W \* scale\)/.test(U) && /var PAD = 64, CW = W - PAD \* 2, RIGHT = W - PAD;/.test(U), '分享图为 3:2 横版海报（1620×1080，1.5× 导出 2430×1620）');
+  ok(/function drawSubCard\(/.test(U) && /drawSubCard\(ctx, t, tx, ty, acw, ath\)/.test(U) && /drawSubCard\(ctx, t, px, py, pTileW, pTileH\)/.test(U), '分享图里先进支持 / 隐私项 / UA 代码条都是卡片内小卡');
+  ok(/var row2Y = 564, row2H = 316;/.test(U) && /var row3Y = 904, row3H = 92;/.test(U) && /浏览器环境报告 · 本地生成/.test(U) && /themeName \|\| 'Fluent'\) \+ ' · '/.test(U), '分享图版式：身份卡 + 先进支持并排 → 隐私状态通栏 → UA 通栏 → 页脚');
+  ok(/ctx\.fillText\('Browser Info', PAD \+ 66, 84\)/.test(U) && /roundRect\(ctx, PAD, 48, 48, 48, 12\)/.test(U) && /drawPill\(ctx, t, RIGHT, 102,/.test(U), '分享图页头：品牌标 + 标题 + 时间 / 主题胶囊');
+  ok(/function drawDecor\(/.test(U) && /\[200, 280, 360\]\.forEach/.test(U) && /ctx\.globalAlpha = a1/.test(U), '分享图背景有主题色细线圆环装饰');
+  ok(/var segW = compact \? 10 : 16, segGap = compact \? 2 : 4/.test(U) && /var pSegW = 14, pSegGap = 3/.test(U), '先进支持可用度与隐私状态用分段条可视化');
+  ok(/var pCols = 4, pGapX = 8, pGapY = 6;/.test(U) && /var pTileW = \(pInner - pGapX \* \(pCols - 1\)\) \/ pCols;/.test(U) && /var pRows = Math\.max\(1, Math\.ceil\(pOrdered\.length \/ pCols\)\);/.test(U) && /var pTileH = Math\.max\(28, \(pAvailH - pGapY \* \(pRows - 1\)\) \/ pRows\);/.test(U) && /var pcol = pi % pCols, prow = Math\.floor\(pi \/ pCols\);/.test(U) && !/pStep/.test(U), '分享图隐私状态改用与先进支持同一套 4 列小卡网格：按组排序、按行数均分行高（20 项 → 4 列 × 5 行、高 40、间距 8/6）');
+  ok(/uaBoxW = RIGHT - 28 - uaBoxX/.test(U) && /原始身份字符串/.test(U), 'User-Agent 为通栏：左侧标签 + 右侧等宽代码框');
+  ok(/var fcol = fi % 3, frow = Math\.floor\(fi \/ 3\);/.test(U) && /\['代理状态'/.test(U) && /\['浏览器账号'/.test(U) && /fitText\(ctx, facts\[fi\]\[1\], 190\)/.test(U), '分享图身份卡事实区改为 3 列 × 2 行，含代理与账号');
+  ok(/loadSymbol\(/.test(U) && /bi-logo-/.test(U) && /currentColor/.test(U), '分享图复用面板的内联 SVG 标识');
+  ok(/lastIndexOf\(' '\)/.test(U), 'UA 换行优先在空格处断开');
+  ok(/function drawBackdrop\(/.test(U) && /#0a59f7/.test(U) && /#317af7/.test(U) && /#5291ff/.test(U), '分享图按四套主题分别绘制');
+  ok(/g\('--ui-card-radius'/.test(U) && /g\('--ui-font'/.test(U) && /g\('--ui-accent'/.test(U) && /g\('--ui-weight-heading'/.test(U), '分享图圆角 / 字体 / 强调色 / 字重取自主题令牌');
+  ok(/navigator\.canShare\(\{ files: \[file\] \}\)/.test(U) && /downloadBlob\(blob, filename\)/.test(U) && /method: 'download'/.test(U), '分享优先系统分享，不支持时下载 PNG');
+  ok(/renderBrowserInfo\(\);[\s\S]{0,40}bindUAActions\(\);/.test(J) && /window\.BrowserInfo\.inspect\(\)/.test(J) && /window\.UAReport\.shareReport\(\)/.test(J) && !/shareReport\(window\.UAReport\.collect/.test(J) && /生成中…/.test(J), '关于页初始化检测并绑定分享 / 复制；分享时重新采集');
+  ok(/info\.privacyGroups \|\| \[\]/.test(J) && /createNode\('div', 'pv-group'\)/.test(J) && /createNode\('div', 'pv-group-title', g\.title\)/.test(J) && /createNode\('span', 'pv-state', p\.value\)/.test(J) && /function pvMark\(tone\)/.test(J) && /item\.appendChild\(pvMark\(tone\)\)/.test(J) && /createNode\('div', 'pv-text'\)/.test(J) && !/pv-dot/.test(J), '面板按组渲染隐私状态：每项带先进支持式圆点标记 + 名称 / 状态 / 说明');
+  ok(!/pv-tri/.test(J) && !/\.pv-mark svg\.pv-tri/.test(H) && /\.pv-item\[data-tone="warn"\] \.pv-mark::after \{[\s\S]{0,100}width: 1\.5px; height: 8px; border-radius: 1px; background: var\(--ui-on-accent\);/.test(H) && /\.pv-item\[data-tone="neutral"\] \.pv-mark::after \{[\s\S]{0,100}width: 8px; height: 1\.5px; border-radius: 1px; background: var\(--ui-text-3\);/.test(H) && /if \(tone !== 'ok'\) return mark;/.test(J), 'warn 标记改为白竖线：与 neutral 灰横线同几何（1.5×8 圆角条）旋转 90°，ok 才生成勾的 SVG');
+  ok(/function drawToneMark\(ctx, t, cx, cy, tone\)/.test(U) && /drawToneMark\(ctx, t, px \+ 18, pcy, p\.tone \|\| 'neutral'\)/.test(U) && /tone === 'warn' \? t\.warn : t\.ok/.test(U) && /ctx\.moveTo\(cx, cy - 2\.2\);[\s\S]{0,80}ctx\.lineTo\(cx, cy \+ 2\.2\);/.test(U) && !/ctx\.arc\(cx, cy \+ 2\.3/.test(U) && !/3\.2, 0, Math\.PI \* 2/.test(U), '分享图隐私条目同样用圆点标记（ok 绿勾 / warn 与灰横线同长的白竖线 / neutral 灰横线）');
+  ok(/function fillRow\(/.test(J) && /if \(!data \|\| !data\.text\) \{ row\.hidden = true; return; \}/.test(J), '缺数据的行直接隐藏，不显示占位猜测值');
+  ok(/fillRow\('biRowProxy', 'biProxy', info\.rows\.proxy\)/.test(J) && /fillRow\('biRowAccount', 'biAccount', info\.rows\.account\)/.test(J), '代理与账号行由检测结果填入');
+  ok(/data-tone', 'warn'|var sum = info\.privacySummary/.test(J) && /项需留意/.test(J), '隐私状态给出需留意计数');
+  ok(/el\.className = 'bi-toast' \+ \(text \? ' on' : ''\) \+ \(isError \? ' err' : ''\)/.test(J) && /clearTimeout\(uaStatusTimer\)/.test(J) && /}, 3200\);/.test(J), '分享 / 复制反馈以 toast 呈现并自动收起');
+
+  // 纯函数：内核 / 系统 / WebRTC 策略 / GPU 名称（vm 直接跑）
+  var vm = require('vm');
+  var ctx = { window: {}, navigator: { language: 'zh-CN', languages: ['zh-CN', 'zh'] } };
+  vm.runInNewContext(U, ctx);
+  vm.runInNewContext(B, ctx);
+  var R = ctx.window.UAReport;
+  var BI = ctx.window.BrowserInfo;
+
+  var winUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0';
+  var win = R.parseUA(winUA);
+  eq(win.browser, 'Microsoft Edge', 'Edge 识别'); eq(win.engine, 'Blink', 'Edge 引擎 Blink');
+  eq(win.os, 'Windows', 'Windows 识别'); eq(win.osVersion, '10 / 11', 'Windows 版本'); eq(win.arch, 'x64', 'Windows 架构');
+  var ffUA = 'Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:135.0) Gecko/20100101 Firefox/135.0';
+  var ff = R.parseUA(ffUA);
+  eq(ff.browser, 'Firefox', 'Firefox 识别'); eq(ff.engine, 'Gecko', 'Gecko 引擎'); eq(ff.os, 'Linux', 'Linux 识别'); eq(ff.arch, 'x64', 'Linux x64');
+  var sfUA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Safari/605.1.15';
+  var sf = R.parseUA(sfUA);
+  eq(sf.browser, 'Safari', 'Safari 识别'); eq(sf.os, 'macOS', 'macOS 识别'); eq(sf.osVersion, '10.15.7', 'macOS 版本'); eq(sf.device, 'Mac', 'Mac 设备');
+  var andUA = 'Mozilla/5.0 (Linux; Android 17; Pixel 9 Pro Build/AP4A.250105.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36';
+  var and = R.parseUA(andUA);
+  eq(and.os, 'Android', 'Android 识别'); eq(and.osVersion, '17', 'Android 版本'); eq(and.device, 'Pixel 9 Pro', 'Android 机型'); eq(and.browser, 'Chrome', 'Android Chrome');
+  var hwUA = 'Mozilla/5.0 (Phone; OpenHarmony 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36 ArkWeb/4.1.6.1 Mobile HuaweiBrowser/5.0.4.300';
+  var hw = R.parseUA(hwUA);
+  eq(hw.browser, '华为浏览器', '华为浏览器识别'); eq(hw.os, 'HarmonyOS', '鸿蒙识别'); eq(hw.device, '鸿蒙手机', '鸿蒙设备');
+  var lbUA = 'Mozilla/5.0 (X11; Linux x86_64) Ladybird/2026.51.2 AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
+  var lb = R.parseUA(lbUA);
+  eq(lb.browser, 'Ladybird', 'Ladybird 识别（不被内部 Chrome/ 抢走）'); eq(lb.browserVersion, '2026.51.2', 'Ladybird 版本');
+  eq(lb.engine, 'LibWeb', 'Ladybird 引擎为 LibWeb，不是 Blink'); eq(lb.os, 'Linux', 'Ladybird 运行在 Linux'); eq(lb.arch, 'x64', 'Linux x64');
+  var eLb = BI.engineDisplay(lb, null, lbUA);
+  eq(eLb.logo, 'ladybird', 'Ladybird 使用官方 logomark 标识'); eq(eLb.main, 'LibWeb', 'LibWeb 不拿 Ladybird 年份当内核版本');
+  eq(eLb.sub, 'Ladybird 2026.51.2', '内核副行显示 Ladybird 版本');
+
+  // 内核 / 系统展示（含 Logo、版本与 Client Hints 校正）
+  var eEdge = BI.engineDisplay(win, { fullVersionList: [{ brand: 'Microsoft Edge', version: '143.0.3650.96' }, { brand: 'Chromium', version: '143.0.3650.96' }], uaFullVersion: '143.0.3650.96' }, winUA);
+  eq(eEdge.logo, 'edge', 'Edge 标识'); eq(eEdge.main, 'Blink 143', '内核版本取 Chromium 主版本'); eq(eEdge.sub, 'Microsoft Edge 143.0.3650.96', '内核副行带浏览器完整版本');
+  var opUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36 OPR/117.0.0.0';
+  var eOp = BI.engineDisplay(R.parseUA(opUA), null, opUA);
+  eq(eOp.logo, 'opera', 'Opera 标识'); eq(eOp.main, 'Blink 133', 'Opera 内核版本取 Chrome/ 而不是外壳版本'); eq(eOp.sub, 'Opera 117.0.0.0', 'Opera 副行显示外壳版本');
+  var eFf = BI.engineDisplay(ff, null, ffUA);
+  eq(eFf.logo, 'firefox', 'Firefox 标识'); eq(eFf.main, 'Gecko 135', 'Gecko 主版本取 Firefox 版本'); eq(eFf.sub, 'Firefox 135.0', 'Firefox 副行');
+  var eSf = BI.engineDisplay(sf, null, sfUA);
+  eq(eSf.logo, 'safari', 'Safari 标识'); eq(eSf.main, 'WebKit 18', 'WebKit 主版本');
+  var eHw = BI.engineDisplay(hw, null, hwUA);
+  eq(eHw.logo, 'huawei', '华为浏览器标识'); eq(eHw.main, 'Blink 114', '鸿蒙浏览器内核版本取 Chrome/114');
+
+  var oWin = BI.osDisplay(win, { platformVersion: '15.0.0' });
+  eq(oWin.logo, 'windows', 'Windows 标识'); eq(oWin.main, 'Windows 11', 'platformVersion ≥ 13 判为 Windows 11'); eq(oWin.sub, 'PC · x64', '系统副行带设备与架构');
+  eq(BI.osDisplay(win, { platformVersion: '10.0.0' }).main, 'Windows 10', 'platformVersion 10 判为 Windows 10');
+  eq(BI.osDisplay(win, null).main, 'Windows 10 / 11', '没有 Client Hints 时保留 UA 的 10 / 11');
+  var oMac = BI.osDisplay(sf, { platformVersion: '15.4.0' });
+  eq(oMac.logo, 'apple', 'macOS 标识'); eq(oMac.main, 'macOS 15.4', 'macOS 版本取 Client Hints 前两段');
+  var oLin = BI.osDisplay(ff, { platformVersion: '6.8.0' });
+  eq(oLin.logo, 'linux', 'Linux 标识'); eq(oLin.main, 'Linux 6.8', 'Linux 内核版本');
+  var oAnd = BI.osDisplay(and, { platformVersion: '17' });
+  eq(oAnd.logo, 'android', 'Android 标识'); eq(oAnd.main, 'Android 17', 'Android 版本'); eq(oAnd.sub, 'Pixel 9 Pro', 'Android 机型');
+  eq(BI.osDisplay(hw, null).logo, 'harmony', '鸿蒙标识');
+  eq(BI.osDisplay(and, null).logo, 'android', 'Android 标识（无 hints）');
+
+  // WebRTC 策略 / GPU 名称 / 语言展示
+  eq(BI.webrtcPolicy('default').tone, 'warn', '默认 WebRTC 策略视为需留意');
+  eq(BI.webrtcPolicy('default_public_and_private_interfaces').tone, 'warn', '暴露内网 IP 需留意');
+  eq(BI.webrtcPolicy('default_public_interface_only').text, '仅公网 IP', '仅公网 IP 文案');
+  eq(BI.webrtcPolicy('disable_non_proxied_udp').tone, 'ok', '禁用非代理 UDP 为隐私友好');
+  eq(BI.webrtcPolicy('unknown'), null, '未知策略不显示');
+  eq(BI.gpuShort('ANGLE (Intel, Intel(R) UHD Graphics 620 (0x5917) Direct3D11 vs_5_0 ps_5_0, D3D11)'), 'Intel(R) UHD Graphics 620', 'GPU 名称去掉 ANGLE 包装与接口后缀');
+  eq(BI.gpuShort('ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU Direct3D11 vs_5_0 ps_5_0, D3D11)'), 'NVIDIA GeForce RTX 4060 Laptop GPU', 'NVIDIA GPU 名称');
+  eq(BI.gpuShort('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)'), 'SwiftShader', 'SwiftShader 判为软件渲染名称');
+  eq(BI.gpuShort('ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)'), 'Apple M3', 'Apple GPU 名称');
+  eq(BI.langDisplay(['zh-CN', 'zh']).text, '中文（中国） · zh-CN', '浏览器语言展示本地名称与代码');
+
+  // 代理模式 / 账号状态展示（纯函数）
+  eq(BI.proxyDisplay({ mode: 'direct' }).text, '直连', '代理直连');
+  eq(BI.proxyDisplay({ mode: 'system' }).text, '跟随系统', '代理跟随系统');
+  eq(BI.proxyDisplay({ mode: 'auto_detect' }).text, '自动检测（WPAD）', '代理自动检测');
+  eq(BI.proxyDisplay({ mode: 'pac_script', pacScript: { url: 'https://x/p.pac' } }).text, 'PAC 脚本', 'PAC 脚本');
+  eq(BI.proxyDisplay({ mode: 'pac_script', pacScript: { url: 'https://x/p.pac' } }).title, 'https://x/p.pac', 'PAC 标题带脚本地址');
+  var fxProxy = BI.proxyDisplay({ mode: 'fixed_servers', rules: { singleProxy: { scheme: 'socks5', host: '127.0.0.1', port: 7890 } } });
+  eq(fxProxy.text, '固定代理 · 127.0.0.1:7890', '固定代理显示主机与端口');
+  eq(fxProxy.title, 'socks5://127.0.0.1:7890', '固定代理标题带协议');
+  eq(BI.proxyDisplay({ mode: 'weird' }), null, '未知代理模式不显示');
+  eq(BI.accountDisplay({ email: '', id: '' }, null).text, '未登录', '空账号信息判未登录');
+  eq(BI.accountDisplay({ email: 'alice@example.com', id: '1' }, { email: '', id: '' }).text, '已登录 · 未开启同步', '已登录未同步');
+  eq(BI.accountDisplay({ email: 'alice@example.com', id: '1' }, { email: 'alice@example.com', id: '1' }).text, '已登录 · 同步已开启', '已登录已同步');
+  ok(!/alice@example\.com/.test(BI.accountDisplay({ email: 'alice@example.com', id: '1' }, { email: 'alice@example.com', id: '1' }).title) && !/maskEmail/.test(B), '账号结果不包含、不显示邮箱，代码里没有打码展示');
+  eq(BI.candidateAddr('candidate:1 1 udp 2122260223 192.168.1.5 54321 typ host generation 0').addr, '192.168.1.5', 'ICE 候选 IP 判为暴露');
+  eq(BI.candidateAddr('candidate:1 1 udp 2122260223 8f2a3b4c.local 54321 typ host').mdns, true, 'ICE 候选 .local 判为 mDNS 隐藏');
+  eq(BI.candidateAddr('candidate:1 1 udp 2122260223 0.0.0.0 54321 typ host'), null, '0.0.0.0 不算暴露');
+  eq(BI.candidateAddr(''), null, '空候选忽略');
+
+  // WebRTC 策略 + 实测合并展示
+  var polDef = BI.webrtcPolicy('default');
+  var m1 = BI.webrtcDisplay(polDef, { value: '可见 192.168.8.127 等', tone: 'warn' });
+  eq(m1.value, '默认策略', '策略是功能状态，作主值'); eq(m1.tone, 'warn', '颜色跟策略'); eq(m1.desc, '可见 192.168.8.127 等。', '实际可见直接写进说明，不加来源前缀');
+  var m2 = BI.webrtcDisplay(polDef, { value: '已隐藏（mDNS）', tone: 'ok' });
+  eq(m2.value, '默认策略', '主值仍是策略'); eq(m2.tone, 'warn', '颜色不跟实际结果变'); eq(m2.desc, '已隐藏（mDNS）。', '实际隐藏直接写进说明');
+  var m3 = BI.webrtcDisplay(BI.webrtcPolicy('disable_non_proxied_udp'), { value: '未获取到地址', tone: 'neutral' });
+  eq(m3.value, '已禁用', '策略值作主值'); eq(m3.tone, 'ok', '策略语气保留'); eq(m3.desc, '未获取到地址。', '获取不到地址直接写进说明');
+  var m4 = BI.webrtcDisplay(null, { value: '已隐藏（mDNS）', tone: 'ok' });
+  eq(m4.value, '已隐藏（mDNS）', '没有策略读值时退回实际结果'); eq(m4.tone, 'ok', '没有策略时按实际语气'); eq(m4.desc, '未读取到 WebRTC 策略。', '没有策略时说明写实情');
+  eq(BI.webrtcDisplay(polDef, null).desc, '控制 WebRTC 可向网站暴露多少本地地址。', '没有实际结果时说明写该策略的作用');
+  eq(BI.webrtcDisplay(null, null), null, '两者都没有时不显示');
+
+  // 能力探测：有 API 才为 true，硬件加速跟随 GPU 判定
+  ctx.LanguageModel = function () {};
+  ctx.Translator = function () {};
+  ctx.navigator = {
+    language: 'zh-CN', languages: ['zh-CN'], gpu: {}, credentials: {}, ml: {}, xr: {},
+    storage: { getDirectory: function () {} }, usb: {}, serial: {}, hid: {}, bluetooth: {},
+    mediaDevices: { getDisplayMedia: function () {} }, install: function () {}
+  };
+  ctx.document = { modelContext: {} };
+  ctx.window.showOpenFilePicker = function () {};
+  ctx.HTMLScriptElement = { supports: function (k) { return k === 'speculationrules'; } };
+  ctx.WebAssembly = { instantiate: function () {} };
+  ctx.PublicKeyCredential = function () {};
+  ctx.VideoEncoder = function () {};
+  ctx.VideoDecoder = function () {};
+  ctx.RTCPeerConnection = function () {};
+  ctx.WebTransport = function () {};
+  ctx.WebSocketStream = function () {};
+  ctx.IdentityCredential = function () {};
+  ctx.DigitalCredential = function () {};
+  ctx.AudioContext = function () {};
+  var flags = BI.featuresSync();
+  ok(flags.prompt && flags.aiTasks && flags.webnn && flags.webmcp && flags.webgpu && flags.wasm && flags.webcodecs &&
+     flags.webrtc && flags.screen && flags.webtransport && flags.wsstream && flags.speculation && flags.fsa && flags.opfs && flags.xr &&
+     flags.passkeys && flags.fedcm && flags.digitalCred &&
+     flags.usb && flags.serial && flags.hid && flags.bluetooth && flags.webaudio && flags.install,
+     '二十四项先进支持全部探测为真');
+  eq(BI.FEATURES.length, 24, '先进支持共 24 项');
+  eq(BI.FEATURES.filter(function (f) { return f.kind === 'w3c'; }).length, 12, 'W3C 标准 12 项');
+  eq(BI.FEATURES.filter(function (f) { return f.kind === 'google'; }).length, 12, 'Google 主导 / 社区草案 12 项');
+  eq(BI.FEATURE_FOLDERS.length, 1, '可折叠分组 1 个');
+  eq(BI.FEATURE_FOLDERS[0].title, 'Connected Devices', '分组标题 Connected Devices');
+  eq(BI.FEATURES.filter(function (f) { return f.group === 'connected'; }).length, 5, 'Connected Devices 下含 5 个独立 API');
+  var ft = BI.FEATURES.map(function (f) { return f.title; });
+  eq(ft.filter(function (t, i) { return ft.indexOf(t) !== i; }).length, 0, '先进支持名称互不重复');
+  delete ctx.LanguageModel; delete ctx.Translator; delete ctx.navigator.gpu; delete ctx.navigator.ml; delete ctx.navigator.xr;
+  delete ctx.navigator.storage; delete ctx.navigator.usb; delete ctx.navigator.serial; delete ctx.navigator.hid; delete ctx.navigator.bluetooth;
+  delete ctx.navigator.mediaDevices; delete ctx.navigator.install;
+  delete ctx.document.modelContext; delete ctx.window.showOpenFilePicker;
+  delete ctx.HTMLScriptElement; delete ctx.RTCPeerConnection; delete ctx.WebTransport; delete ctx.WebSocketStream;
+  delete ctx.IdentityCredential; delete ctx.DigitalCredential; delete ctx.AudioContext;
+  var flags2 = BI.featuresSync({ accel: true });
+  eq(flags2.prompt, false, '没有 Prompt API 时为 false');
+  eq(flags2.aiTasks, false, '没有内置 AI 任务 API 时为 false');
+  eq(flags2.webnn, false, '没有 WebNN 时为 false');
+  eq(flags2.webmcp, false, '没有 WebMCP 时为 false');
+  eq(flags2.webgpu, false, '没有 WebGPU 时为 false');
+  eq(flags2.webrtc, false, '没有 WebRTC 时为 false');
+  eq(flags2.screen, false, '没有屏幕捕获时为 false');
+  eq(flags2.webtransport, false, '没有 WebTransport 时为 false');
+  eq(flags2.wsstream, false, '没有 WebSocketStream 时为 false');
+  eq(flags2.speculation, false, '没有推测规则时为 false');
+  eq(flags2.opfs, false, '没有 OPFS 时为 false');
+  eq(flags2.xr, false, '没有 WebXR 时为 false');
+  eq(flags2.fedcm, false, '没有 FedCM 时为 false');
+  eq(flags2.digitalCred, false, '没有数字凭证时为 false');
+  eq(flags2.usb, false, '没有 WebUSB 时为 false');
+  eq(flags2.serial, false, '没有 Web Serial 时为 false');
+  eq(flags2.hid, false, '没有 WebHID 时为 false');
+  eq(flags2.bluetooth, false, '没有 Web Bluetooth 时为 false');
+  eq(flags2.install, false, '没有 Web Install 时为 false');
+});
+
+t('关于 · 隐私状态检测：读 chrome.privacy，读不到的项跳过', function () {
+  var B = readExt('browser-info.js');
+  var vm = require('vm');
+  function set(v) { return { get: function (o, cb) { cb({ value: v, levelOfControl: 'controllable_by_this_extension' }); } }; }
+  var ctx = {
+    window: {},
+    navigator: { language: 'zh-CN', languages: ['zh-CN'], globalPrivacyControl: false },
+    setTimeout: setTimeout,
+    chrome: {
+      privacy: {
+        services: {
+          safeBrowsingExtendedReportingEnabled: set(false),
+          searchSuggestEnabled: set(true),
+          spellingServiceEnabled: set(false),
+          translationServiceEnabled: set(false),
+          alternateErrorPagesEnabled: set(true),
+          safeBrowsingEnabled: set(true),
+          autofillAddressEnabled: set(true),
+          autofillCreditCardEnabled: set(true),
+          passwordSavingEnabled: set(true)
+        },
+        network: { networkPredictionEnabled: set(true), webRTCIPHandlingPolicy: set('default') },
+        websites: {
+          doNotTrackEnabled: set(false), thirdPartyCookiesAllowed: set(false),
+          referrersEnabled: set(true), hyperlinkAuditingEnabled: set(true), protectedContentEnabled: set(false),
+          topicsEnabled: set(false), fledgeEnabled: set(false), adMeasurementEnabled: set(false)
+        }
+      }
+    }
+  };
+  vm.runInNewContext(B, ctx);
+  var BI = ctx.window.BrowserInfo;
+  return BI.privacyChecks().then(function (items) {
+    eq(items.length, 20, '20 项都能读到（WebRTC 策略与实测合并为 1 项，无实测时仍保留策略项）');
+    eq(items.map(function (x) { return x.group; }).join(','), 'report,report,report,report,report,report,track,track,track,track,track,track,track,ads,ads,ads,local,local,local,local', '隐私项按用途归入四组');
+    eq(BI.PRIVACY_GROUPS.map(function (g) { return g.title; }).join(','), '遥测与网络服务,连接与追踪,隐私沙盒广告,浏览器数据与防护', '分组标题');
+    eq(byId('alternerr').value, '已开启', '使用网络服务协助解决导航错误');
+    eq(byId('referrer').value, '已发送', 'referer 标头发送中'); eq(byId('referrer').tone, 'warn', '发送 referer 标头需留意');
+    eq(byId('hyperping').tone, 'warn', '超链接审核开启需留意');
+    eq(byId('protected').value, '已关闭', '受保护内容的标识符关闭'); eq(byId('protected').tone, 'ok', '关闭标识符为隐私友好');
+    eq(byId('safe').value, '已开启', '安全浏览开启'); eq(byId('safe').tone, 'ok', '安全浏览开启为保护状态');
+    eq(byId('addrfill').tone, 'warn', '保存并填写地址开启需留意');
+    eq(byId('cardfill').tone, 'warn', '保存并填写付款方式开启需留意');
+    eq(byId('pwd').tone, 'warn', '提示保存密码开启需留意');
+    function byId(id) { return items.filter(function (x) { return x.id === id; })[0]; }
+    eq(byId('sber').value, '已关闭', '安全浏览扩展报告关闭'); eq(byId('sber').tone, 'ok', '关闭为隐私友好'); ok(byId('sber').title === '安全浏览扩展报告' && /浏览器提供商/.test(byId('sber').desc) && !/Google/.test(B) && !/增强型保护/.test(B), '名称与浏览器设置统一为「安全浏览扩展报告」，不与安全浏览保护级别混淆，描述不写死 Google');
+    eq(byId('suggest').value, '已开启', '搜索联想开启'); eq(byId('suggest').tone, 'warn', '开启需留意');
+    eq(byId('webrtc').title, 'WebRTC IP 处理策略', 'WebRTC 合并项用策略原名'); eq(byId('webrtc').value, '默认策略', '无实测时退回策略值'); eq(byId('webrtc').tone, 'warn', '默认策略需留意');
+    eq(byId('dnt').value, '未开启', 'DNT 未开启'); eq(byId('dnt').tone, 'neutral', 'DNT 未开启为中性');
+    eq(byId('gpc').value, '未开启', 'GPC 未开启'); eq(byId('gpc').tone, 'neutral', 'GPC 未开启为中性');
+    eq(byId('cookies').value, '已阻止', '第三方 Cookie 已阻止'); eq(byId('cookies').tone, 'ok', '已阻止为隐私友好');
+    eq(items.filter(function (x) { return x.tone === 'warn'; }).length, 9, '宽松项计数：搜索建议 / 预加载网页 / 导航错误 / WebRTC / referer / 超链接审核 / 地址与付款方式填充 / 提示保存密码');
+    ok(byId('suggest').title === '改进搜索建议' && byId('translate').title === '使用翻译服务' && byId('netpred').title === '预加载网页' && byId('topics').title === '广告主题' && byId('fledge').title === '网站建议的广告' && byId('dnt').title === '随浏览流量发送“请勿追踪”请求' && byId('gpc').title === '全球隐私控制（GPC）' && byId('protected').title === '受保护内容的标识符' && byId('hyperping').title === '使用超链接审核' && byId('pwd').title === '提示保存密码' && byId('cardfill').title === '保存并填写付款方式', '隐私项名称与 Chrome 设置用词一致');
+    ok(items.every(function (x) { return x.title && x.desc && x.value && x.tone; }), '每项都有名称、说明、状态与语气');
+    var titles = items.map(function (x) { return x.title; });
+    eq(titles.filter(function (t, i) { return titles.indexOf(t) !== i; }).length, 0, '隐私项名称互不重复');
+    ok(!/网页翻译服务|预加载页面|获取受保护内容的唯一标识符|全局隐私控制|WebRTC 本地 IP|增强型保护/.test(B), '不再保留歧义或自造的旧名称');
+    // 只提供 DNT 设置、且浏览器没有 GPC 属性时：其余项直接省略，只留 DNT
+    ctx.chrome.privacy = { websites: { doNotTrackEnabled: set(true) } };
+    ctx.navigator.globalPrivacyControl = undefined;
+    return BI.privacyChecks();
+  }).then(function (items) {
+    eq(items.map(function (x) { return x.id; }).join(','), 'dnt', '读不到的隐私项被移除；GPC 属性不存在时不显示、不当作未开启');
+    eq(items[0].value, '已开启', 'DNT 开启'); eq(items[0].tone, 'ok', 'DNT 开启为隐私友好');
+    // GPC 属性为布尔值时才显示
+    ctx.navigator.globalPrivacyControl = false;
+    return BI.privacyChecks();
+  }).then(function (items) {
+    eq(items.map(function (x) { return x.id; }).join(','), 'dnt,gpc', 'GPC 属性存在时正常显示');
+    eq(items[1].value, '未开启', 'GPC 未开启'); eq(items[1].tone, 'neutral', 'GPC 未开启为中性');
+  });
 });
 
 t('关于页：显示开发者名称，不再显示功能项', function () {
@@ -1539,7 +1918,7 @@ t('AI 页：卡片级操作与页面级操作各自归位', function () {
   ok(/setStatus\('statusSave', problem/.test(J), '保存校验反馈到保存状态');
   ok(/setStatus\('statusSave', err \|\| '已保存'/.test(J), '保存结果反馈到保存状态');
   ok(/if \(problem\) \{\s*setStatus\('status', problem, 'err'\);\s*return;/.test(J), '测试校验仍用卡片内状态');
-  ok(/setStatus\('status', '连接正常/.test(J), '测试结果仍在卡片内状态');
+  ok(/setStatus\('status', '已连接：/.test(J), '测试结果仍在卡片内状态');
 
   // 主按钮不再加粗（否则并排时显得更高）
   var css = H.slice(H.indexOf('button.primary {'), H.indexOf('button.primary {') + 200);
@@ -1598,7 +1977,6 @@ t('标题到内容必须比段落之间更远', function () {
   ok(/\.kv:first-of-type \{ padding-top: 0; \}/.test(O), '列表首行上内边距归零，不与 margin 叠加');
   // 段落之间
   ok(/\.note \+ \.note \{ margin-top: var\(--ui-gap-para\); \}/.test(O), '并列说明用段间距');
-  ok(/\.modal-text \+ \.modal-text \{ margin-top: var\(--ui-gap-para\); \}/.test(O), '弹窗段落用段间距');
   // 核心原则：标题间距必须严格大于段间距（从令牌取值比较，不是恒真断言）
   var titleGap = +(T.match(/--ui-gap-title:\s*(\d+)px/) || [])[1];
   var paraGap = +(T.match(/--ui-gap-para:\s*(\d+)px/) || [])[1];
@@ -1681,9 +2059,9 @@ t('排版一致性：同语义的距离、字号与令牌必须统一', function
   ok(/margin-bottom: var\(--ui-gap-attach\)/.test(headCss), '结果标题贴附用同一令牌');
 
   // 控件高度：同一令牌
-  ok(/\.edge-switch \{\s*height: var\(--ui-control-h\)/.test(O), '切换按钮用控件高度令牌');
-  ok(/min-height: var\(--ui-control-h\)/.test(N), '快捷方式弹窗按钮用控件高度令牌');
-  ok(/height: var\(--ui-control-h\)/.test(PM), '权限页按钮用控件高度令牌');
+  ok(/\.edge-switch \{\s*height: var\(--ui-btn-h\)/.test(O), '切换按钮用按钮高度令牌');
+  ok(/min-height: var\(--ui-btn-h\)/.test(N) && /\.sc-actions button \{[^}]*border-radius: var\(--ui-btn-radius\)/.test(N) && /\.sc-actions button \{[^}]*font-weight: var\(--ui-btn-weight\)/.test(N), '快捷方式弹窗按钮用按钮令牌（高度/圆角/字重）');
+  ok(/height: var\(--ui-btn-h\)/.test(PM) && /border-radius: var\(--ui-btn-radius\)/.test(PM), '权限页主按钮走按钮令牌');
   // Bing 复刻区（.cat-bar 等）跟随 Bing 自身样式，只查自绘控件
   var scCss = N.slice(N.indexOf('.sc-modal'), N.indexOf('.sc-foot-note') + 400);
   ok(scCss.indexOf('.sc-actions') > 0, '取到快捷方式弹窗样式段');
@@ -1698,31 +2076,30 @@ t('排版一致性：同语义的距离、字号与令牌必须统一', function
   });
 
   // 面板行内边距上下对称
-  ok(/padding: var\(--ui-gap-title\) var\(--ui-gap-card\);/.test(P), '面板行内边距对称');
+  ok(/padding: var\(--ui-row-pad-y\) calc\(var\(--ui-gap-card\) - var\(--ui-row-gutter\)\);/.test(P), '面板行内边距上下对称且走组件令牌');
   ok(!/padding: var\(--ui-gap-title\) var\(--ui-gap-card\) var\(--ui-gap-attach\)/.test(P), '面板无不对称行内边距');
 
-  ok(/prefers-color-scheme: dark/.test(PM), '权限页支持深色');
+  ok(/box-shadow: var\(--ui-card-shadow\)/.test(PM) && /border-radius: var\(--ui-card-radius\)/.test(PM), '权限页卡片走卡片令牌，深浅色由令牌接管');
 });
 
 t('来源说明图标按原比例显示', function () {
   var H = readExt('newtab.html');
-  var css = H.slice(H.indexOf('.sug li.tag img'), H.indexOf('.sug li.tag:last-child'));
+  var css = H.slice(H.indexOf('.sug li.tag img'), H.indexOf('.sug li.tag b {'));
   ok(/width: 14px;/.test(css) && /height: 14px;/.test(css), '统一 14×14 容器');
   ok(/object-fit: contain;/.test(css), '容器内按原比例缩放，不拉伸');
 });
 
-t('AI抖音：预置引擎 + 开关控制过风控参数', function () {
+t('AI抖音：预置引擎 + 分类参数', function () {
   var N = readExt('newtab.js');
   var E = readExt('engines.js');
   var OH = readExt('prism-options.html');
   var OJ = readExt('prism-options.js');
-  var P = readExt('prism-popup.html');
-  var PJ = readExt('prism-popup.js');
   ok(/douyin: \{/.test(E) && /so\.douyin\.com\/s\?keyword=/.test(E), 'AI抖音引擎与搜索地址在配置表内');
   ok(/general: \{ label: '综合'/.test(E) && /ai_search: \{ label: 'AI搜索'/.test(E), '五个分类齐全');
   ok(/live: \{ label: '直播'/.test(E) && /user: \{ label: '用户'/.test(E), '分类文案齐全');
-  ok(/var cat = e\.categories\[currentCat\] \? currentCat : catKeys\(e\)\[0\]/.test(N) && /e\.suffix\(cat, extCfg\)/.test(N), '提交时把生效分类传给 suffix');
-  ok(/suffix: function \(cat, opts\)/.test(E) && /return '&pd=' \+ pd \+ \(\(opts && opts\.douyinNoLogin\) \? '&in_tfs=PC' : ''\);/.test(E), '分类写 pd，开关控制 in_tfs');
+  ok(/var cat = e\.categories\[currentCat\] \? currentCat : catKeys\(e\)\[0\]/.test(N) && /e\.suffix\(cat\)/.test(N), '提交时只传生效分类');
+  ok(/suffix: function \(cat\)/.test(E) && /return '&pd=' \+ \(cat \|\| 'general'\);/.test(E), '分类写 pd');
+  ok(!/in_tfs|douyinNoLogin/.test(E + N), '不附加任何登录 / 风控相关参数');
   ok(/aweme\/v1\/m_web\/search\/sug/.test(E), 'AI抖音联想接口在表内');
   ok(/sug_list/.test(E) && /\[i\]\.content/.test(E), '按 sug_list[].content 解析联想');
   ok(/app_name: 'website_douyin_search'/.test(E) && /aid: '581610'/.test(E), '联想接口参数完整');
@@ -1736,21 +2113,18 @@ t('AI抖音：预置引擎 + 开关控制过风控参数', function () {
   eq(pick(['bing'], 'douyin'), 'bing', '不在能力列表则回落首项');
   var M = JSON.parse(readExt('manifest.json'));
   ok((M.host_permissions || []).some(function (h) { return h.indexOf('so.douyin.com') >= 0; }), 'AI抖音联想域名已授权');
-  ok(/\$\('douyinNoLogin'\)\.checked = !!cfg\.douyinNoLogin/.test(OJ), '设置页读取开关');
-  ok(/updateExt\(\{ douyinNoLogin: \$\('douyinNoLogin'\)\.checked \}\)/.test(OJ), '设置页写入开关');
-  ok(/id="douyinNoLogin"/.test(P) && /id="douyinNoLogin"/.test(OH), '面板与设置页都有开关');
-  ok(/\$\('douyinNoLogin'\)\.checked = !!c\.douyinNoLogin/.test(PJ), '面板读取同一字段');
-  ok(/updateExt\('douyinNoLogin', e\.target\.checked\)/.test(PJ), '面板切换即时写入');
+  ok(!/id="douyinNoLogin"/.test(OH) && !/id="douyinNoLogin"/.test(readExt('prism-popup.html')), '不再有 AI抖音免登录开关');
   ok(require('fs').existsSync(require('path').join(__dirname, '..', 'icons', 'douyin.svg')), 'AI抖音图标在包内');
 });
 
 t('工具栏面板覆盖所有可直接开关的功能', function () {
   var OH = readExt('prism-options.html');
   var P = readExt('prism-popup.html');
-  ['hideShortcuts', 'quarkNoLogin', 'douyinNoLogin', 'edgeStoreInject'].forEach(function (id) {
+  ['showShortcuts', 'edgeStoreInject'].forEach(function (id) {
     ok(new RegExp('id="' + id + '"').test(OH), '设置页有 ' + id);
     ok(new RegExp('id="' + id + '"').test(P), '工具栏面板有 ' + id);
   });
+  ok(!/quarkNoLogin|douyinNoLogin|免登录/.test(OH + P), '设置页与面板不含免登录开关');
 });
 
 t('扩展搜索：已移除 Bing 版本切换旁的夸克入口', function () {
@@ -1817,11 +2191,11 @@ function readExt(name) {
 
 t('IA 锁：设置页侧栏的 AI 与 Prism 是并列顶级项', function () {
   var H = readExt('prism-options.html');
-  var nav = H.slice(H.indexOf('<nav class="side"'), H.indexOf('</nav>'));
-  ok(/data-page="ai"/.test(nav), '侧栏应有顶级项 AI');
-  ok(/data-page="prism"/.test(nav), '侧栏应有顶级项 Prism');
+  var nav = H.slice(H.indexOf('<nav class="tabs"'), H.indexOf('</nav>'));
+  ok(/data-page="ai"/.test(nav), '顶栏导航应有顶级项 AI');
+  ok(/data-page="prism"/.test(nav), '顶栏导航应有顶级项 Prism');
   // 两个顶级项之间不允许出现嵌套结构（子菜单）
-  ok(!/<ul|<li|class="sub-nav"/.test(nav), '侧栏不应出现子菜单嵌套');
+  ok(!/<ul|<li|class="sub-nav"/.test(nav), '顶栏导航不应出现子菜单嵌套');
   var aiIdx = nav.indexOf('data-page="ai"');
   var siIdx = nav.indexOf('data-page="prism"');
   ok(aiIdx >= 0 && siIdx > aiIdx, 'AI 在前、Prism 在后，两层同深度');
@@ -1838,10 +2212,9 @@ t('IA 锁：弹窗只放能当场开关的功能，不放配置入口', function
   ok(!/id="modelSummary"/.test(H), '不应显示模型摘要');
   ok(/id="enabled"/.test(H), 'Prism 开关在弹窗里');
   ok(/id="deepEnabled"/.test(H), 'DeepGlean 开关在弹窗里');
-  ok(/id="hideShortcuts"/.test(H), '隐藏快捷方式开关在弹窗里');
+  ok(/id="showShortcuts"/.test(H), '快捷方式开关在弹窗里');
   ok(/id="edgeStoreInject"/.test(H), '无感下载开关在弹窗里');
-  ok(/id="quarkNoLogin"/.test(H), '免登录搜索开关在弹窗里');
-  ok(/<div class="row-title">夸克免登录<\/div>/.test(H), '弹窗明确写夸克免登录');
+  ok(!/quarkNoLogin|douyinNoLogin|免登录/.test(H), '弹窗没有免登录开关');
   ok(/id="openOptions"/.test(H), '底部保留「打开设置」');
 });
 
@@ -1895,9 +2268,10 @@ function freshPrism(storage, options) {
   var writes = [];
   var removed = [];
   var state = { setFails: !!(options && options.setFailsAtStart) };
+  var onMsg = null;
   var sandbox = {
     chrome: {
-      runtime: { onMessage: { addListener: function () {} } },
+      runtime: { id: 'test-ext', onMessage: { addListener: function (fn) { onMsg = fn; } } },
       storage: {
         local: {
           get: function (keys, cb) {
@@ -1941,6 +2315,7 @@ function freshPrism(storage, options) {
   );
   return {
     api: sandbox.__prism,
+    listener: function (msg, sender, cb) { return onMsg ? onMsg(msg, sender, cb) : undefined; },
     writes: writes,
     removed: removed,
     failSets: function () { state.setFails = true; },
@@ -2094,14 +2469,13 @@ t('设置页：侧栏链接可聚焦并标注当前页', function () {
   ok(/e\.preventDefault\(\);\s*if \(history\.replaceState\)/.test(JS), '点击不跳转，由脚本切换分区');
 });
 
-t('设置页：弹窗与开关具备无障碍名称', function () {
+t('设置页：开关具备无障碍名称', function () {
   var H = readExt('prism-options.html');
-  ok(/id="adblockModal"[\s\S]{0,200}role="dialog" aria-modal="true" aria-labelledby="adblockTitle"/.test(H), '温馨提示弹窗应有对话框语义');
-  ok(/<h2 id="adblockTitle">翻页被拦截？<\/h2>/.test(H), '弹窗标题可被引用');
-  ok(/id="quarkNoLogin" aria-label="免登录搜索"/.test(H) && /id="douyinNoLogin" aria-label="AI抖音免登录搜索"/.test(H) && /id="edgeStoreInject" aria-label="无感下载"/.test(H), '开关有无障碍名称');
+  ok(!/id="adblockModal"/.test(H), '不再保留夸克提示弹窗');
+  ok(/id="edgeStoreInject" aria-label="无感下载"/.test(H) && /id="showShortcuts" aria-label="快捷方式"/.test(H), '设置页开关有无障碍名称');
   var P = readExt('prism-popup.html');
   ok(/id="enabled" aria-label="Prism"/.test(P) && /id="deepEnabled" aria-label="深度概览"/.test(P), '弹窗 Prism 开关有无障碍名称');
-  ok(/id="edgeStoreInject" aria-label="无感下载"/.test(P) && /id="quarkNoLogin" aria-label="夸克免登录"/.test(P) && /id="douyinNoLogin" aria-label="AI抖音免登录搜索"/.test(P), '弹窗增强功能开关有无障碍名称');
+  ok(/id="edgeStoreInject" aria-label="无感下载"/.test(P) && /id="showShortcuts" aria-label="快捷方式"/.test(P), '弹窗功能开关有无障碍名称');
 });
 
 t('内容页：关闭功能或切换查询后，旧请求结果不再写回', function () {
@@ -2126,44 +2500,63 @@ t('语音搜索：授权未返回前重复点击不会启动第二个会话', fu
   ok(/if \(starting\) return;/.test(N), '麦克风按钮在启动中不重复触发');
 });
 
-t('夸克免登录：页面脚本重复注入时不重复启动观察器', function () {
-  var M = readExt('extsearch-main.js');
-  ok(/if \(window\.__extsearchMain\) return;/.test(M), '已有实例时直接退出');
-  var B = readExt('extsearch-boot.js');
-  ok(/data-extsearch-main-ready/.test(B), '配置桥记录已注入状态');
-});
-
 /* ---------- 本地模型免 Key（v5.19.4） ---------- */
-t('keyOptionalEndpoint：本机与局域网地址不要求 Key', function () {
+t('keyOptionalEndpoint：本机、内网与本地主机名不要求 Key', function () {
   ['http://localhost:1234/v1', 'http://127.0.0.1:11434/v1', 'http://[::1]:1234/v1',
    'http://10.0.0.5:1234/v1', 'http://192.168.1.10:1234/v1', 'http://172.16.0.1:1234/v1',
-   'http://172.31.255.254:1234/v1'].forEach(function (u) {
+   'http://172.31.255.254:1234/v1',
+   'http://ollama:11434/v1', 'http://my-server:8080/v1', 'http://mac.local:1234/v1',
+   'http://host.docker.internal:11434/v1', 'http://100.101.102.103:11434/v1',
+   'http://[fd00::1]:11434/v1'].forEach(function (u) {
     eq(prism.keyOptionalEndpoint(u), true, u + ' 应视为本地');
   });
+  eq(prism.keyOptionalEndpoint('https://api.deepseek.com/v1/chat/completions', 'lmstudio'), true,
+    'LM Studio / Ollama 供应商不要求 Key');
+  eq(prism.keyOptionalEndpoint('http://example.com/v1', 'lmstudio'), true,
+    'LM Studio / Ollama 填任意地址也不要求 Key');
 });
 
 t('keyOptionalEndpoint：公网与非法地址仍要求 Key', function () {
   ['https://api.deepseek.com/v1/chat/completions', 'https://api.openai.com/v1',
-   'http://172.32.0.1:1234/v1', 'http://8.8.8.8/v1', '', 'not-a-url'].forEach(function (u) {
+   'http://172.32.0.1:1234/v1', 'http://8.8.8.8/v1', 'http://[2001:db8::1]/v1', '', 'not-a-url'].forEach(function (u) {
     eq(prism.keyOptionalEndpoint(u), false, u + ' 不应视为本地');
   });
 });
 
-t('modelConfigProblem：缺项按顺序给出可执行文案', function () {
+t('modelConfigProblem：缺项按顺序给出可执行文案，http 地址允许保存与调用', function () {
   eq(prism.modelConfigProblem({ endpoint: '', model: 'm', key: 'k' }), '未填 API 地址');
   eq(prism.modelConfigProblem({ endpoint: 'https://api.deepseek.com/v1/chat/completions', model: '', key: 'k' }), '未填模型名称');
   eq(prism.modelConfigProblem({ endpoint: 'https://api.deepseek.com/v1/chat/completions', model: 'm' }), '未填 API Key');
   eq(prism.modelConfigProblem({ endpoint: 'https://api.deepseek.com/v1/chat/completions', model: 'm', key: 'sk-1' }), '');
   eq(prism.modelConfigProblem({ endpoint: 'http://localhost:1234/v1', model: 'qwen', key: '' }), '',
     '本地地址不填 Key 也应通过');
-  eq(prism.modelConfigProblem({ endpoint: 'http://api.example.com/v1', model: 'm', key: 'sk-1' }),
-    '请使用 HTTPS 地址', '远程 http 有 Key 应拦截');
   eq(prism.modelConfigProblem({ endpoint: 'http://127.0.0.1:1234/v1', model: 'm', key: 'sk-1' }), '',
-    '本机 http 有 Key 仍允许');
+    '本机 http 有 Key 允许');
+  eq(prism.modelConfigProblem({ endpoint: 'http://192.168.1.10:1234/v1', model: 'm', key: 'sk-1' }), '',
+    '局域网 http 带 Key 允许');
+  eq(prism.modelConfigProblem({ endpoint: 'http://192.168.1.10:1234/v1', model: 'm' }), '',
+    '局域网地址不带 Key 也允许');
+  eq(prism.modelConfigProblem({ endpoint: 'http://my-nas:1234/v1', model: 'm' }), '',
+    '主机名地址不带 Key 也允许');
+  eq(prism.modelConfigProblem({ endpoint: 'http://example.com:1234/v1', model: 'm', key: '' }), '未填 API Key',
+    '公网 http 不填 Key 仍提示 Key');
+  eq(prism.modelConfigProblem({ endpoint: 'http://example.com:1234/v1', model: 'm', key: 'sk-1' }), '',
+    'http 地址带 Key 允许（自建服务）');
   eq(prism.modelConfigProblem({ endpoint: 'https://api.example.com/v1', model: 'm', key: 'sk-1' }), '',
     '远程 https 允许');
-  eq(prism.insecureRemoteEndpoint('http://192.168.1.5:1234/v1'), false, '局域网 http 不算不安全');
-  eq(prism.insecureRemoteEndpoint('http://api.example.com/v1'), true, '公网 http 标记为不安全');
+  eq(prism.modelConfigProblem({ endpoint: 'http://api.example.com/v1', model: 'm', key: 'sk-1', provider: 'lmstudio' }), '',
+    'LM Studio / Ollama 的 http 地址无论有无 Key 都允许');
+  ok(!('insecureRemoteEndpoint' in prism) && !('loopbackEndpoint' in prism), '不再以 https 拦截 http 地址');
+});
+
+t('内容脚本 safeUrl / safeLink：只放行 http(s)', function () {
+  eq(sic.safeLink('https://example.com/a?b=1'), 'https://example.com/a?b=1', 'https 原样通过');
+  eq(sic.safeLink('http://example.com/'), 'http://example.com/', 'http 通过');
+  eq(sic.safeLink('javascript:alert(1)'), '#', 'javascript: 回退 #');
+  eq(sic.safeLink('data:text/html,<script>1</script>'), '#', 'data: 回退 #');
+  eq(sic.safeLink(''), '#', '空地址回退 #');
+  eq(sic.safeUrl('javascript:alert(1)'), '', '图标 javascript: 置空');
+  eq(sic.safeUrl('https://example.com/favicon.ico'), 'https://example.com/favicon.ico', '图标 https 通过');
 });
 
 t('清单语言：默认语言为简体中文，名称与描述走本地化消息', function () {
@@ -2197,6 +2590,47 @@ t('安全加固：书签协议、后台 sender、DNR 作用域与 Edge ID', func
   ok(E.indexOf('已绕过') < 0 && E.indexOf('通过Overseas取得支持') > 0, '不兼容标注改为「通过Overseas取得支持」');
 });
 
+t('安全加固：内容脚本不再直读存储，配置经后台消息取，只回开关', function () {
+  var C = readExt('prism-content.js');
+  var E = readExt('edge-store.js');
+  var BG = readExt('prism-background.js');
+  var M = JSON.parse(readExt('manifest.json'));
+  var O = readExt('prism-options.js');
+
+  ok(!/chrome\.storage\./.test(C) && !/chrome\.storage\./.test(E), '两个内容脚本都不直接读存储');
+  ok(/chrome\.storage\.local\.setAccessLevel/.test(BG) && /accessLevel: 'TRUSTED_CONTEXTS'/.test(BG), '后台把 storage.local 限制到可信上下文');
+  ok(/type: 'prism:getConfig'/.test(C) && /type: 'ext:getConfig'/.test(E), '内容脚本改向后台要所需开关');
+  ok(/msg\.type === 'prism:getConfig'/.test(BG) && /sendResponse\(\{ enabled: !!cfg\.enabled \}\)/.test(BG), 'prism:getConfig 只回 enabled 布尔值');
+  ok(/msg\.type === 'ext:getConfig'/.test(BG) && /function contentExtConfig/.test(BG) && /\{ edgeStoreInject: cfg\.edgeStoreInject !== false \}/.test(BG), 'ext:getConfig 只回 edgeStoreInject 布尔值');
+  ok(/type: 'ext:configChanged'/.test(BG) && /'ext:configChanged'/.test(E), '开关变更由后台推送 ext:configChanged');
+  ok(/base-uri 'self'/.test(M.content_security_policy.extension_pages), 'CSP 补 base-uri self');
+
+  ok(/function safeLink\(u\)/.test(C) && /function safeUrl\(u\)/.test(C) && /a\.href = safeLink\(/.test(C) && !/a\.href = s\.url/.test(C) && !/a\.href = s \? s\.url/.test(C), '来源链接与图标只放行 http(s)');
+  ok(/createElement\('option'\)/.test(O) && /opt\.textContent = voiceLabel\(id\)/.test(O) && /customOpt\.textContent = '自定义'/.test(O) && !/voiceProvider'\)\.innerHTML = html/.test(O), '语音下拉改用 DOM + textContent 构建，不拼 HTML');
+});
+
+t('后台配置消息：只回开关布尔值，外部 sender 不回', function () {
+  var env = freshPrism({
+    prismConfig: { enabled: true, maxPoints: 6 },
+    extSearchConfig: { edgeStoreInject: true, showShortcuts: true },
+    aiConfig: { provider: 'deepseek' },
+    providerKeys: { deepseek: { model: 'sk-secret' } }
+  });
+  return new Promise(function (done) {
+    var got = [];
+    env.listener({ type: 'prism:getConfig' }, { id: 'test-ext' }, function (r) { got.push(r); });
+    env.listener({ type: 'ext:getConfig' }, { id: 'test-ext' }, function (r) { got.push(r); });
+    env.listener({ type: 'prism:getConfig' }, { id: 'other-ext' }, function () { got.push('UNTRUSTED'); });
+    setTimeout(function () {
+      eq(JSON.stringify(got[0]), JSON.stringify({ enabled: true }), 'prism:getConfig 只回 enabled');
+      eq(JSON.stringify(got[1]), JSON.stringify({ edgeStoreInject: true }), 'ext:getConfig 只回 edgeStoreInject');
+      eq(got.filter(function (x) { return x === 'UNTRUSTED'; }).length, 0, '外部 sender 不回消息');
+      ok(JSON.stringify(got).indexOf('sk-secret') < 0 && JSON.stringify(got).indexOf('showShortcuts') < 0, '不回传密钥与完整配置');
+      done();
+    }, 30);
+  });
+});
+
 t('翻译接口：DNR 只移自身发往 index-translate 的 Origin，报错不提「风控」', function () {
   var N = readExt('newtab.js');
   var rule = N.slice(N.indexOf('function indexOriginRule'), N.indexOf('function installIndexOriginRule'));
@@ -2211,12 +2645,18 @@ t('翻译接口：DNR 只移自身发往 index-translate 的 Origin，报错不�
 
 t('设置页：保存与测试都走同一套 AI 配置校验', function () {
   var JS = readExt('prism-options.js');
-  ok(/function keyOptional\(ai\)/.test(JS), '应有本地服务判定函数');
-  ok(/host === 'localhost' \|\| host === '127\.0\.0\.1'/.test(JS), '应识别 localhost 与回环地址');
+  var B = readExt('prism-background.js');
+  var H = readExt('prism-options.html');
+  ok(/function keyOptional\(ai\)/.test(JS) && /function localHost\(host\)/.test(JS), '应有本地服务判定函数');
+  ok(/function localHost\(host\)/.test(B) && /\.local\$\/\.test\(h\)/.test(JS) && /host\.docker\.internal/.test(JS), '应识别 localhost、私网、mDNS 与容器短名');
   var calls = (JS.match(/var problem = aiProblem\(ai\);/g) || []).length;
   eq(calls, 2, '保存与测试连接各校验一次');
   ok(/if \(ai\.endpoint && \(ai\.key \|\| keyOptional\(ai\)\)\)/.test(JS), '自动获取模型列表也应允许无 Key');
   ok(/if \(!ai\.key && !keyOptional\(ai\)\)/.test(JS), '获取模型按钮按同一规则校验');
+  ok(!/请使用 HTTPS/.test(JS) && !/请使用 HTTPS/.test(B) && !/insecureRemoteEndpoint/.test(B), '不再以 HTTPS 拦截模型 API 地址');
+  ok(/config: \{ provider: ai\.provider, endpoint: ai\.endpoint, key: ai\.key \}/.test(JS), '获取模型列表把供应商一并带给后台（LM Studio / Ollama 免 Key 生效）');
+  ok(/本地或内网服务可填 http:\/\/ 地址/.test(H), 'API 地址提示说明本地 / 内网服务可填 http://');
+  ok(/connect-src 'self' https: http: wss: ws:;/.test(readExt('manifest.json')), 'CSP 的 connect-src 放行 ws:（本地流式语音）');
 });
 
 /* ---------- 快捷方式保存的防重入与失败提示（v5.19.4） ---------- */
@@ -2264,6 +2704,621 @@ t('快捷方式：列数与行数按屏幕自适应，不写死 8×2', function 
   ok(/calc\(\(100% - \(var\(--sc-cols\) - 1\) \* var\(--sc-gap\)\) \/ var\(--sc-cols\)\)/.test(H), '磁贴宽度按动态列数均分');
   ok(/height: auto;/.test(H) && /min-height: clamp\(74px, 12\.5vmin, 100px\)/.test(H), '磁贴高度随名称换行自适应');
   ok(/max-width: 100px;/.test(H), '磁贴不超过原有最大尺寸');
+});
+
+/* ---------- 外观风格：Auto / Fluent / Chrome / Acorn ---------- */
+t('外观风格：注册表、浏览器自动匹配与首帧应用', function () {
+  var vm = require('vm'), fs = require('fs'), path = require('path');
+  var src = fs.readFileSync(path.join(__dirname, '..', 'theme.js'), 'utf8');
+
+  function boot(opts) {
+    opts = opts || {};
+    var state = {
+      store: opts.store || {},
+      ls: opts.ls || {},
+      ua: opts.ua || '',
+      brands: opts.brands || [],
+      attrs: {},
+      listeners: []
+    };
+    var ctx = {
+      document: { documentElement: { setAttribute: function (k, v) { state.attrs[k] = v; }, getAttribute: function (k) { return state.attrs[k]; } } },
+      localStorage: {
+        getItem: function (k) { return Object.prototype.hasOwnProperty.call(state.ls, k) ? state.ls[k] : null; },
+        setItem: function (k, v) { state.ls[k] = String(v); }
+      },
+      navigator: { userAgent: state.ua, userAgentData: { brands: state.brands } },
+      chrome: {
+        runtime: { lastError: null },
+        storage: {
+          local: { get: function (k, cb) { cb(JSON.parse(JSON.stringify(state.store))); } },
+          onChanged: { addListener: function (fn) { state.listeners.push(fn); } }
+        }
+      }
+    };
+    ctx.window = ctx;
+    vm.runInNewContext(src, ctx);
+    return { T: ctx.OverseasTheme, state: state };
+  }
+
+  var CHROME_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36';
+  var EDGE_UA = CHROME_UA + ' Edg/132.0.0.0';
+  var FIREFOX_UA = 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0';
+  var HARMONY_PC_UA = 'Mozilla/5.0 (PC; HarmonyOS 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36 ArkWeb/4.1.6.1 HuaweiBrowser/5.1.8.311';
+  var LADYBIRD_UA = 'Mozilla/5.0 (X11; Linux x86_64) Ladybird/2026.51.2 AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
+
+  var a = boot({ ua: EDGE_UA });
+  var T = a.T;
+  ok(T && Array.isArray(T.IDS), '导出 OverseasTheme');
+  eq(T.IDS.join(','), 'fluent,chrome,acorn,immersive', '四种具体风格');
+  eq(T.PREFERENCES.join(','), 'auto,fluent,chrome,acorn,immersive', '偏好含 Auto 与四种手动风格');
+  eq(T.THEMES.map(function (x) { return x.name; }).join(','), 'Fluent,Chrome,Acorn,Immersive Live', '注册表名称');
+  eq(T.THEMES[3].id, 'immersive', 'Immersive Live 的内部 id');
+  ok(T.THEMES.every(function (x) { return /。$/.test(x.desc); }), '上方介绍均为单句且带句号');
+  ok(T.THEMES.every(function (x) { return x.desc.indexOf('：') < 0 && x.desc.indexOf(':') < 0; }), '介绍不使用冒号');
+  ok(T.THEMES.every(function (x) { return !/[A-Za-z]{2,} (Fluent|Refresh|Project)/.test(x.desc); }), '上方介绍只写特征，不再重复体系名');
+  ok(T.THEMES[0].desc.indexOf('Mica') >= 0 && T.THEMES[1].desc.indexOf('Material You') >= 0
+    && T.THEMES[2].desc.indexOf('暖光渐变') >= 0 && T.THEMES[3].desc.indexOf('通透材质') >= 0, '四种风格介绍写官方视觉特征');
+  eq(T.OPTIONS[0].desc, '依据浏览器特征自动匹配。', 'Auto 用一句简明说明');
+  ok(T.THEMES.every(function (x) { return x.id && x.name && x.desc && x.design && /^<svg[\s>]/.test(x.logo); }), '注册表每项有 id/name/desc/design/logo');
+  ok(T.THEMES.every(function (x) { return /^#[0-9A-Fa-f]{6}$/.test(x.brand) || /^linear-gradient\(/.test(x.brand); }), '注册表每项有品牌色 brand（纯色或渐变）');
+  eq(T.THEMES[0].brand, '#0078D4', 'Fluent 品牌色');
+  ok(/^linear-gradient\(/.test(T.THEMES[1].brand) && T.THEMES[1].brand.indexOf('#4285F4') > 0 && T.THEMES[1].brand.indexOf('#34A853') > 0, 'Chrome 用 Gemini 时代的 Google 炫彩渐变');
+  eq(T.THEMES[2].brand, '#7844F0', 'Acorn 用 Firefox/Acorn 的紫色');
+  eq(T.THEMES[3].brand, '#CF0A2C', 'Immersive Live 用华为红');
+  eq(T.THEMES.map(function (x) { return x.design; }).join('|'), 'Microsoft Fluent 2|Material Design 3|Firefox Project Nova|HarmonyOS 7 沉浸光感', '四种风格各自对应官方设计体系名');
+  eq(T.designSuffix('Microsoft Fluent 2'), ' 设计语言', '英文体系名后加空格 + 设计语言');
+  eq(T.designSuffix('Firefox Project Nova'), ' 设计语言', 'Project Nova 追加设计语言');
+  eq(T.designSuffix('Material Design 3'), '', '全名含 Design 时不再追加设计语言');
+  eq(T.designSuffix('HarmonyOS 7 沉浸光感'), '设计语言', '中文结尾的体系名直接接设计语言');
+  eq(T.designSuffix('某设计体系'), '', '全名含「设计」时不再追加设计语言');
+  ok(T.THEMES.every(function (x) { return x.logo.indexOf('class="theme-logo-svg"') > 0; }), 'Logo SVG 带统一类名');
+  eq(T.OPTIONS[0].id, 'auto', 'Auto 排在卡片首位');
+  eq(T.OPTIONS[0].name, 'Auto', 'Auto 名称');
+  eq(T.DEFAULT, 'auto', '默认偏好为 Auto');
+  eq(T.normalize('nope'), 'auto', '未知值回退 Auto');
+  eq(T.normalize('chrome'), 'chrome', '手动风格保留');
+  eq(T.themeName('acorn'), 'Acorn', 'themeName 读注册表');
+  eq(T.themeName('auto'), 'Auto', 'themeName 支持 Auto');
+
+  // 自动匹配：Edge → Fluent，其他 Blink → Chrome，Gecko → Acorn（静默保留），华为鸿蒙 → Immersive Live
+  eq(T.detectEngine(EDGE_UA), 'edge', '识别 Edge UA');
+  eq(T.detectEngine(HARMONY_PC_UA), 'harmony', '识别鸿蒙 PC 华为浏览器 UA（HuaweiBrowser/ArkWeb/HarmonyOS）');
+  eq(T.detectEngine('Mozilla/5.0 (PC; OpenHarmony 7.0; Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36 ArkWeb/7.0.0.111 HuaweiBrowser/6.1.9.323'), 'harmony', '识别 OpenHarmony 7 PC UA');
+  eq(T.detectEngine('', [{ brand: 'HuaweiBrowser', version: '6.1' }, { brand: 'Chromium', version: '144' }]), 'harmony', 'UA-CH 品牌识别华为浏览器');
+  eq(T.detectEngine('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 HBPC/11.0.2.302'), 'blink', '旧 Windows 版 HBPC 不当作鸿蒙');
+  eq(T.resolve('auto'), 'fluent', 'Edge 下 Auto → Fluent');
+  eq(T.detectEngine(CHROME_UA), 'blink', '识别 Chrome UA');
+  eq(T.detectEngine('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/132.0.0.0 Safari/537.36'), 'blink', 'HeadlessChrome 归 Blink');
+  eq(T.detectEngine(FIREFOX_UA), 'gecko', '识别 Gecko UA');
+  eq(T.detectEngine(LADYBIRD_UA), 'ladybird', '识别 Ladybird（先于 UA 里的 AppleWebKit / Chrome/ 兼容串）');
+  eq(T.detectEngine('', [{ brand: 'Microsoft Edge', version: '132' }, { brand: 'Chromium', version: '132' }]), 'edge', 'UA-CH 品牌识别 Edge');
+  eq(T.detectEngine('', [{ brand: 'Google Chrome', version: '132' }, { brand: 'Chromium', version: '132' }]), 'blink', 'UA-CH 品牌识别 Chromium');
+  eq(T.detectEngine(''), 'unknown', 'UA 为空时归 unknown');
+  eq(T.resolve('auto'), 'fluent', 'Edge 下 Auto → Fluent');
+  eq(T.resolve('chrome'), 'chrome', '手动选择不经过自动匹配');
+  eq(a.state.attrs['data-ui-theme'], 'fluent', '默认偏好 Auto 在 Edge 下首帧为 Fluent');
+
+  var b = boot({ ua: CHROME_UA });
+  eq(b.T.resolve('auto'), 'chrome', 'Chrome 下 Auto → Chrome');
+  eq(b.state.attrs['data-ui-theme'], 'chrome', '默认偏好 Auto 在 Chrome 下首帧为 Chrome');
+  var c = boot({ ua: FIREFOX_UA });
+  eq(c.T.resolve('auto'), 'acorn', 'Gecko 下 Auto → Acorn');
+  eq(c.state.attrs['data-ui-theme'], 'acorn', 'Gecko 首帧为 Acorn');
+  var d = boot({ ua: '' });
+  eq(d.T.resolve('auto'), 'fluent', '无法识别时回退 Fluent');
+  var h = boot({ ua: HARMONY_PC_UA, brands: [{ brand: 'Chromium', version: '114' }] });
+  eq(h.T.detectEngine(), 'harmony', '鸿蒙 UA 优先于 Chromium 品牌');
+  eq(h.T.resolve('auto'), 'immersive', 'HarmonyOS 下 Auto → Immersive Live');
+  eq(h.state.attrs['data-ui-theme'], 'immersive', '默认偏好 Auto 在鸿蒙浏览器下首帧为 Immersive Live');
+  var lbEnv = boot({ ua: LADYBIRD_UA });
+  eq(lbEnv.T.detectEngine(), 'ladybird', 'Ladybird 不再归为 blink');
+  eq(lbEnv.T.resolve('auto'), 'fluent', 'Ladybird 下 Auto → Fluent（默认回退，而非 Chrome）');
+  eq(lbEnv.state.attrs['data-ui-theme'], 'fluent', 'Ladybird 首帧为 Fluent');
+
+  // 手动选择与实时切换
+  T.apply('chrome');
+  eq(a.state.attrs['data-ui-theme'], 'chrome', 'apply 更新 html 属性');
+  eq(a.state.ls['overseas.theme'], 'chrome', '缓存写入手动偏好');
+  a.state.listeners.forEach(function (fn) { fn({ appearanceConfig: { newValue: { theme: 'auto' } } }, 'local'); });
+  eq(a.state.attrs['data-ui-theme'], 'fluent', 'storage.onChanged 换成 auto 时按浏览器解析为 Fluent');
+  eq(a.state.ls['overseas.theme'], 'auto', '缓存写入 Auto 偏好');
+  ok(a.state.attrs['data-ui-theme'] !== 'auto', 'html data-ui-theme 不写 auto');
+  a.state.listeners.forEach(function (fn) { fn({ appearanceConfig: { newValue: { theme: 'chrome' } } }, 'sync'); });
+  eq(a.state.attrs['data-ui-theme'], 'fluent', '其它存储区的变化不处理');
+
+  // 首帧同步读缓存：新页面在 body 渲染前就是上次选择（缓存为 auto 时按环境解析）
+  var e = boot({ ua: EDGE_UA, ls: { 'overseas.theme': 'auto' } });
+  eq(e.state.attrs['data-ui-theme'], 'fluent', '缓存 auto 时首帧即为解析结果');
+  var f = boot({ ua: CHROME_UA, ls: { 'overseas.theme': 'acorn' }, store: { appearanceConfig: { theme: 'auto' } } });
+  eq(f.state.attrs['data-ui-theme'], 'chrome', '存储里的配置最终覆盖缓存（auto → Chrome）');
+  var g = boot({ ua: CHROME_UA, store: { appearanceConfig: { theme: 'acorn' } } });
+  eq(g.state.attrs['data-ui-theme'], 'acorn', '已保存的手动选择不受 Auto 影响');
+});
+
+t('外观风格：themes.css 只覆盖 Chrome / Acorn / Immersive Live，Fluent 保持原样', function () {
+  var C = readExt('themes.css');
+  ok(/html\[data-ui-theme="chrome"\]\s*\{/.test(C), 'Chrome 令牌块');
+  ok(/html\[data-ui-theme="acorn"\]\s*\{/.test(C), 'Acorn 令牌块');
+  ok(/html\[data-ui-theme="immersive"\]\s*\{/.test(C), 'Immersive Live 令牌块');
+  ok(!/html\[data-ui-theme="fluent"\]/.test(C), 'Fluent 不写覆盖，沿用 ui-tokens.css 与既有样式');
+  ok(!/html\[data-ui-theme="auto"\]/.test(C), '不写 auto 风格块，html 属性只会是具体风格');
+  ok((C.match(/html\[data-ui-theme="chrome"\]/g) || []).length >= 20, 'Chrome 覆盖到各组件');
+  ok((C.match(/html\[data-ui-theme="acorn"\]/g) || []).length >= 20, 'Acorn 覆盖到各组件');
+  ok((C.match(/html\[data-ui-theme="immersive"\]/g) || []).length >= 30, 'Immersive Live 覆盖到各组件与深色');
+  ok(C.indexOf('@media (prefers-color-scheme: dark)') > 0, '支持深色');
+  ok(/\.theme-preview-auto\s*\{/.test(C), '有 Auto 卡片的示意预览样式');
+
+  // 两套主题都要同时接管新标签页与设置页的令牌
+  ['--ui-bg: #f8f9fa', '--ui-accent: #1a73e8', '--ui-bg: #202124', '--bg: #f8fafd', '--bg: #202124',
+   '--ui-bg: #fbf6f4', '--ui-accent: #7a3fe0', '--ui-bg: #1b1420', '--bg: #fbf6f4', '--bg: #1b1420',
+   '--ui-bg: #edf2fa', '--ui-accent: #0a59f7', '--ui-bg: #071224', '--bg: #eef3fb', '--bg: #071224',
+   '--font-ui:', '--font-display:'].forEach(function (t) {
+    ok(C.indexOf(t) >= 0, '定义了 ' + t);
+  });
+
+  // 风格特征
+  ok(/html\[data-ui-theme="chrome"\] \.search \{[^}]*border-radius: 999px/.test(C), 'Chrome：胶囊搜索框');
+  ok(/html\[data-ui-theme="chrome"\] \.shortcut \.avatar \{[^}]*border-radius: 50%/.test(C), 'Chrome：圆形快捷方式图标');
+  ok(/html\[data-ui-theme="chrome"\] \.cat\.active \{[^}]*#d3e3fd/.test(C), 'Chrome：浅蓝选中态');
+  ok(/html\[data-ui-theme="acorn"\] body::before \{[^}]*rgba\(143, 91, 215/.test(C), 'Acorn：烟紫冷光');
+  ok(/html\[data-ui-theme="acorn"\] body::before \{[^}]*rgba\(255, 153, 102/.test(C), 'Acorn：暖橙高光');
+  ok(/html\[data-ui-theme="acorn"\] \.search \{[^}]*border-radius: 18px/.test(C), 'Acorn：大圆角搜索框');
+  ok(/html\[data-ui-theme="acorn"\] \.cat\.active \{[^}]*linear-gradient/.test(C), 'Acorn：渐变选中态');
+
+  // Immersive Live（华为鸿蒙沉浸光感）：毛玻璃、胶囊、蓝色光晕、深空渐变
+  ok(/html\[data-ui-theme="immersive"\] \.search \{[^}]*border-radius: 999px/.test(C), 'Immersive：胶囊搜索框');
+  ok(/html\[data-ui-theme="immersive"\] \.search \{[^}]*backdrop-filter: blur/.test(C), 'Immersive：搜索框毛玻璃');
+  ok(/html\[data-ui-theme="immersive"\] \.cat\.active \{[^}]*linear-gradient\(135deg, #0a59f7/.test(C), 'Immersive：宇宙蓝渐变选中态');
+  ok(/html\[data-ui-theme="immersive"\] \.shortcut \.avatar \{[^}]*border-radius: 16px/.test(C), 'Immersive：连续圆角玻璃图标');
+  ok(/--ui-sug-radius: 24px/.test(C) && /html\[data-ui-theme="immersive"\] \.sug \{\n  background: rgba\(255, 255, 255, 0\.76\)/.test(C), 'Immersive：浮起玻璃下拉（外圆角走 --ui-sug-radius 令牌）');
+  ok(/html\[data-ui-theme="immersive"\] body::before \{[^}]*#06152b/.test(C), 'Immersive：深空蓝渐变');
+  ok(/@keyframes immersive-drift/.test(C) && /prefers-reduced-motion: reduce/.test(C), 'Immersive：流光可停用');
+  ok(/HarmonyOS Sans/.test(C), 'Immersive：HarmonyOS Sans 字体栈');
+  ok(/\.theme-preview-immersive\s*\{/.test(C), '有 Immersive Live 卡片预览样式');
+
+  // 设置页的表单聚焦规则必须限定在 .wrap 内，不能外溢到新标签页搜索框
+  ok(!/html\[data-ui-theme="(?:chrome|acorn|immersive)"\] input:focus/.test(C), 'input:focus 规则不外溢');
+  ok(/html\[data-ui-theme="chrome"\] \.wrap input:focus/.test(C), 'Chrome 表单规则限定在 .wrap');
+  ok(/html\[data-ui-theme="acorn"\] \.wrap input:focus/.test(C), 'Acorn 表单规则限定在 .wrap');
+  ok(/html\[data-ui-theme="immersive"\] \.wrap input:focus/.test(C), 'Immersive 表单规则限定在 .wrap');
+});
+
+t('外观风格：四个界面都在首帧前引入主题样式与脚本', function () {
+  ['newtab.html', 'prism-options.html', 'prism-popup.html', 'permission.html'].forEach(function (f) {
+    var H = readExt(f);
+    ok(/<link rel="stylesheet" href="ui-tokens.css">/.test(H), f + ' 引入令牌');
+    ok(/<link rel="stylesheet" href="themes.css">/.test(H), f + ' 引入主题样式');
+    var iCss = H.indexOf('themes.css');
+    var iJs = H.indexOf('<script src="theme.js"></script>');
+    ok(iJs > iCss && iJs < H.indexOf('</head>'), f + ' 在 head 中同步加载 theme.js，先样式后脚本');
+  });
+});
+
+t('外观设置：Auto 与四种风格卡片由注册表生成，切换即保存', function () {
+  var H = readExt('prism-options.html');
+  var J = readExt('prism-options.js');
+  var nav = H.slice(H.indexOf('<nav class="tabs"'), H.indexOf('</nav>'));
+  ok(/data-page="appearance"[\s\S]{0,300}<span>外观<\/span>/.test(nav), '顶栏导航有「外观」项');
+  ok(/<section class="page" data-page="appearance"/.test(H), '有独立分区');
+  ok(/\.wrap \{ max-width: 1080px; margin: 0 auto; \}/.test(H), '设置页内容容器 1080px，两侧留白适中');
+  ok(/\.theme-desc \{[^}]*text-wrap: balance/.test(H) && /\.theme-base-text \{[^}]*text-wrap: balance/.test(H), '卡片文字换行平衡，避免孤字');
+  var i = H.indexOf('<section class="page" data-page="appearance"');
+  var sec = H.slice(i, H.indexOf('</section>', i));
+  ok(/<div class="theme-grid" id="themeGrid" role="radiogroup" aria-label="界面风格"><\/div>/.test(sec), '外观区只有卡片容器，卡片由脚本生成');
+  ok(!/name="uiTheme"/.test(sec), 'HTML 不硬编码风格卡片');
+  ok(!/新增|不再是|旧版|以前/.test(sec), '说明只写当前样子');
+  ok(/<p class="hint" id="themeNotice" hidden><\/p>/.test(sec), '声明默认隐藏，只在选中后展示');
+  ok(!/themeStatus/.test(sec) && !/themeStatus/.test(J) && !/已切换为/.test(J), '网格下方不设切换状态行，没有「已切换为 …」文案');
+  ok(sec.indexOf('id="themeGrid"') > 0 && sec.indexOf('id="themeGrid"') < sec.indexOf('id="themeNotice"'), '声明排在卡片网格下方');
+  ok(/notice\.textContent = design/.test(J) && /'「依据 ' \+ design \+/.test(J) && /仅说明界面参考了对应的公开设计体系/.test(J) && /notice\.hidden = false/.test(J) && /notice\.hidden = true/.test(J), '选中后用 design 变量拼出「依据」声明，未选中时隐藏');
+
+  ok(/T\.OPTIONS\.forEach/.test(J), '按注册表遍历生成卡片');
+  ok(/input\.type = 'radio'/.test(J) && /input\.name = 'uiTheme'/.test(J) && /input\.value = item\.id/.test(J), '生成单选输入并取注册表 id');
+  ok(/theme-preview-' \+ item\.id/.test(J), '预览类名取注册表 id');
+  ok(/name\.textContent = item\.name/.test(J) && /desc\.textContent = item\.desc/.test(J), '名称与说明取自注册表');
+  ok(/base\.className = 'theme-base'/.test(J) && /logo\.className = 'theme-logo'/.test(J), '卡片渲染署名行与 Logo');
+  ok(/logo\.innerHTML = item\.logo/.test(J), 'Logo 来自注册表内联 SVG');
+  ok(/createTextNode\('依据 '\)/.test(J) && /brand\.textContent = item\.design/.test(J), '署名行写「依据 + 体系名」');
+  ok(/brand\.style\.color = item\.brand/.test(J), '纯色品牌文字用注册表品牌色');
+  ok(/brand\.classList\.add\('is-gradient'\)/.test(J) && /brand\.style\.backgroundImage = item\.brand/.test(J), '渐变品牌文字用 background-image + background-clip');
+  ok(/\.theme-base-name \{[^}]*font-weight: 600/.test(H), '品牌文字 600 字重');
+  ok(/\.theme-base-name\.is-gradient \{[^}]*background-clip: text/.test(H) && /\.theme-base-name\.is-gradient \{[^}]*color: transparent/.test(H), '渐变品牌字裁切到文字');
+  ok(/T\.designSuffix\(item\.design\)/.test(J), '是否追加设计语言由 theme.js 的 designSuffix 决定');
+  ok(/\.theme-base \{/.test(H) && /\.theme-logo \{/.test(H), '设置页有署名行与 Logo 样式');
+  ok(/\.theme-desc \{[^}]*font-size: var\(--ui-fs-body\)/.test(H), '风格介绍用 Body 14px');
+  ok(/\.theme-base \{[^}]*font-size: var\(--ui-fs-label\)/.test(H), '署名行用 Caption 12px，小于上方介绍');
+  ok(/\.theme-base \{[^}]*align-items: center/.test(H), '署名行 Logo 与右侧文字垂直居中');
+  ok(/\.theme-logo \{[^}]*width: 14px[^}]*height: 14px/.test(H) && !/\.theme-logo \{[^}]*margin-top/.test(H), 'Logo 14px 且不加顶部偏移');
+  ok(/renderThemeOptions\(\);/.test(J), '脚本启动时渲染卡片');
+  ok(!/THEME_NAMES/.test(J), '设置页不另存一份风格名称表');
+
+  ok(/chrome\.storage\.local\.get\(\[[^\]]*'appearanceConfig'/.test(J), '载入时读 appearanceConfig');
+  ok(/appearanceConfig: \{ theme: id \}/.test(J), '切换时写入 appearanceConfig');
+  ok(/if \(window\.OverseasTheme\) window\.OverseasTheme\.apply\(id\)/.test(J), '切换先应用再落盘');
+  ok(/changes\[THEME_KEY\]/.test(J), '监听其它页面的切换并回填选中态');
+  ok(/applyThemeChoice\(res\.appearanceConfig/.test(J), '加载时回填当前风格');
+  ok(/autoBase\.className = 'theme-base theme-auto'/.test(J) && /autoBase\.id = 'themeAutoMatch'/.test(J), 'Auto 卡片内部底行显示匹配结果（复用署名行位置与字号）');
+  ok(/T\.resolve\(item\.id\)/.test(J) && /createTextNode\('当前匹配 '\)/.test(J) && /autoName\.textContent = matched \? matched\.name/.test(J), '匹配行按 resolve 结果写入当前风格名');
+  ok(/autoDot\.className = 'theme-auto-dot'/.test(J) && /\.theme-auto-dot \{[^}]*width: 10px; height: 10px[^}]*border-radius: 50%/.test(H), '匹配行圆点 10px，用解析风格的品牌色标识');
+  ok(/#themeNotice \{[^}]*margin-top: var\(--ui-gap-card\)/.test(H), '声明与卡片网格间距加大到 --ui-gap-card');
+  ok(!/已切换为/.test(J) && !/自动匹配当前浏览器/.test(J), '删除「已切换为 …」与载入提示文案');
+  ok(/setUaStatus\('保存失败，请重试。', true\)/.test(J), '切换保存失败改用底部提示反馈');
+  ok(/theme: 'appearance'/.test(J), '支持 #appearance 直达');
+});
+
+t('设置页功能预览：按功能各自定制，并随主题令牌着色', function () {
+  var H = readExt('prism-options.html');
+  var previews = H.match(/class="feature-preview [^"]+"/g) || [];
+  eq(previews.length, 5, '五处功能预览：Prism / 搜索框 / 快捷方式 / 语音输入 / Edge 商店');
+  ['fp-prism', 'fp-search', 'fp-shortcuts', 'fp-voice', 'fp-store'].forEach(function (cls) {
+    ok(H.indexOf('feature-preview ' + cls) > 0, '存在预览 ' + cls);
+  });
+  // 预览是装饰性示意：统一 aria-hidden，且内部没有交互控件
+  var hiddenCount = (H.match(/class="feature-preview [^"]+" aria-hidden="true"/g) || []).length;
+  eq(hiddenCount, 5, '五处预览都标记 aria-hidden');
+  var seg = H.slice(H.indexOf('class="feature-preview fp-voice"'), H.indexOf('<h3>语音输入</h3>', H.indexOf('class="feature-preview fp-voice"')));
+  ok(!/<(input|button|select|a)\b/.test(seg), '预览内没有交互控件');
+
+  // 封面式布局：预览贴在卡片顶部，内容在 .card-body 里；窄屏不改变预览结构
+  ok(/\.card\.has-preview \{[^}]*padding: var\(--ui-gap-attach\)/.test(H), '带预览卡片用封面贴边内边距');
+  ok(/\.card\.has-preview \.card-body \{[^}]*padding: var\(--ui-gap-title\)/.test(H), '预览下方内容区与普通卡片同一内边距');
+  eq((H.match(/class="card[^"]*has-preview/g) || []).length, 5, '五张预览卡片都用同一封面式结构');
+
+  // 与外观主题预览同类但不同款：按功能定制，不共用同一套 tp- 结构
+  ok(/\.fp-prism-mini/.test(H) && /\.fp-sugbox/.test(H) && /\.fp-tiles/.test(H) && /\.fp-wave/.test(H) && /\.fp-store-card/.test(H), '每种预览有独立结构与样式');
+  ok(!/\.feature-preview[^{]*\.tp-search/.test(H), '功能预览不复用外观卡片的预览结构');
+
+  // 用令牌着色，自动跟随当前主题与深浅色
+  var css = H.slice(H.indexOf('/* 功能预览'), H.indexOf('/* 外观：风格选择卡'));
+  ok(css.indexOf('var(--ui-') > 0 && css.indexOf('var(--ui-accent)') > 0 && css.indexOf('var(--ui-surface)') > 0, '预览用界面令牌着色');
+  ok(!/font-size:\s*\d/.test(css), '预览字号来自令牌');
+  ok(/\.feature-preview \{[^}]*width: 100%/.test(css) && /\.feature-preview \{[^}]*height: 144px/.test(css) && /\.feature-preview \{[^}]*border-radius: var\(--ui-preview-radius\)/.test(css), '预览作为卡片封面占满宽度');
+});
+
+t('功能预览图跟随开关状态：状态属性、过渡动画与脚本联动', function () {
+  var H = readExt('prism-options.html');
+  var O = readExt('prism-options.js');
+
+  // 卡片 / 页面带初始状态属性，默认值与配置默认一致
+  ok(/id="cardPrism" data-on="true"/.test(H), 'Prism 预览卡带状态属性');
+  ok(/id="cardEdge" data-on="true"/.test(H), 'Edge 商店预览卡默认开启（无感下载默认开）');
+  ok(/id="cardShortcuts" data-on="false"/.test(H), '快捷方式预览卡默认关闭');
+  ok(/id="cardVoice" data-on="true"/.test(H), '语音预览卡带状态属性');
+  ok(/id="pageNewtab" data-voice="on"/.test(H), '新标签页分区带语音可用状态');
+
+  // 关闭态 / 开启态的视觉差异与过渡
+  ok(/\.card\[data-on="false"\] \.fp-tile \{[^}]*opacity: \.22;[^}]*filter: grayscale\(1\)/.test(H), '快捷方式关闭时磁贴变灰阶残影');
+  ok(/\.card\[data-on="true"\] \.fp-tile\.is-add i \{ animation: fp-add-ring/.test(H), '快捷方式开启时添加磁贴有呼吸提示');
+  ok(/<div class="fp-store-card">[\s\S]{0,400}class="fp-store-btn">[\s\S]{0,120}fp-store-btn-old">获取<\/span>[\s\S]{0,80}fp-store-btn-new">复制链接<\/span>/.test(H), 'Edge 预览是单张商店条目卡，一枚按钮里放「获取 / 复制链接」两态文案');
+  ok(!/fp-store-flow|fp-store-arrow|fp-arrow-nudge|is-old|is-new/.test(H), '不再画旧按钮、箭头与流程，避免误读为两步操作');
+  ok(/\.fp-store-btn \{[^}]*width: 86px;[^}]*border-radius: 999px/.test(H), '按钮位固定宽度，切换文案不产生布局位移');
+  ok(/\.fp-store-btn-old \{[^}]*opacity: 1; transform: none;/.test(H) && /\.fp-store-btn-new \{[^}]*opacity: 0; transform: translateY\(70%\)/.test(H), '关闭时按钮位只显示「获取」');
+  ok(/\.card\[data-on="true"\] \.fp-store-btn \{[^}]*background: var\(--ui-accent\)/.test(H) && /\.card\[data-on="true"\] \.fp-store-btn-old \{[^}]*opacity: 0/.test(H) && /\.card\[data-on="true"\] \.fp-store-btn-new \{[^}]*opacity: 1/.test(H), '开启时同一枚按钮换成强调色并显示「复制链接」');
+  ok(/\.card\[data-on="true"\] \.fp-store-btn::before \{[^}]*animation: fp-sweep/.test(H), '开启时按钮上有光扫提示');
+  ok(/\.card\[data-on="false"\] \.fp-prism-mini \{[^}]*max-height: 0;[^}]*margin-bottom: -8px;/.test(H), 'Prism 关闭时概览卡从示意图收起');
+  ok(/\.card\[data-on="true"\] \.fp-wave i \{ animation: fp-wave-bounce/.test(H) && /\.card\[data-on="true"\] \.fp-caret \{ animation: fp-caret-blink/.test(H), '语音开启时波形跳动、光标闪烁');
+  ok(/#pageNewtab\[data-voice="off"\] \.fp-mic \{[^}]*opacity: \.18;[^}]*filter: grayscale\(1\)/.test(H), '语音关闭时搜索框示意的麦克风淡出');
+  ok(/@keyframes fp-sweep/.test(H) && /@keyframes fp-bullet/.test(H) && /@keyframes fp-sug-pulse/.test(H) && /@keyframes fp-add-ring/.test(H) && /@keyframes fp-wave-bounce/.test(H) && /@keyframes fp-caret-blink/.test(H), '预览循环动画关键帧齐全');
+  ok(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]{0,220}\.feature-preview \*,[\s\S]{0,180}animation: none !important; transition: none !important;/.test(H), '减少动效时停用预览动画与过渡');
+  // 预览区仍只用令牌、不加字面字号
+  var css = H.slice(H.indexOf('/* 功能预览'), H.indexOf('/* 外观：风格选择卡'));
+  ok(!/font-size:\s*\d/.test(css) && /color-mix\(in srgb, var\(--ui-accent\)/.test(css), '动画配色用主题令牌而非写死颜色');
+
+  // 脚本联动：初始化、开关变更、存储变化都同步 data-on
+  ok(/function setPreviewState\(id, on\)/.test(O) && /function setVoicePreview\(on\)/.test(O), '有统一的预览状态设置函数');
+  ok(/setPreviewState\('cardPrism', siOn\)/.test(O), 'Prism 开关状态同步预览');
+  ok(/setPreviewState\('cardEdge', \$\('edgeStoreInject'\)\.checked\)/.test(O) && /setPreviewState\('cardShortcuts', \$\('showShortcuts'\)\.checked\)/.test(O), '载入与切换时同步 Edge / 快捷方式预览');
+  ok(/setVoicePreview\(\$\('cardVoice'\)\.hidden === false\)/.test(O), '语音开关状态同步预览');
+  ok(/changes\[EXT_KEY\][\s\S]{0,260}setPreviewState\('cardShortcuts', !!ext\.showShortcuts\);[\s\S]{0,120}setPreviewState\('cardEdge', ext\.edgeStoreInject !== false\)/.test(O), '面板切换后设置页预览同步');
+  ok(/\$\('edgeStoreInject'\)\.addEventListener\('change'[\s\S]{0,160}setPreviewState\('cardEdge'/.test(O) && /\$\('showShortcuts'\)\.addEventListener\('change'[\s\S]{0,160}setPreviewState\('cardShortcuts'/.test(O), '设置页开关变更即时更新预览');
+});
+
+t('设置页版式：图标导航 + 分区页头 + 卡片与设置行', function () {
+  var H = readExt('prism-options.html');
+  var O = readExt('prism-options.js');
+
+  // 顶栏导航取代侧栏：图标 + 名称，吸顶
+  ok(!/nav\.side/.test(H), '不再保留旧的侧栏导航');
+  ok(/<nav class="tabs" id="nav"/.test(H), '顶栏导航条');
+  ok(/nav\.tabs \{[^}]*display: flex/.test(H) && /nav\.tabs \{[^}]*border-radius: var\(--ui-nav-radius\)/.test(H)
+    && /nav\.tabs \{[^}]*position: sticky/.test(H), '导航是吸顶的横向胶囊条');
+  ok(/nav\.tabs a svg \{[^}]*width: var\(--ui-icon-sm\)/.test(H), '导航图标用图标尺寸令牌');
+  var nav = H.slice(H.indexOf('<nav class="tabs"'), H.indexOf('</nav>'));
+  eq((nav.match(/<svg viewBox="0 0 16 16" aria-hidden="true">/g) || []).length, 6, '六个顶级项各有一个图标');
+  eq((nav.match(/<span>[^<]+<\/span>/g) || []).length, 6, '六个顶级项各有一个名称');
+  ok(/nav\.tabs a\.on \{[^}]*background: var\(--ui-nav-on-bg\)/.test(H), '导航选中态用令牌底色');
+  ok(/#nav a/.test(O), '脚本仍通过 #nav a 管理选中项');
+
+  // 每个分区都有页头：标题 + 一句说明，没有多余的小标签
+  eq((H.match(/class="page-head"/g) || []).length, 6, '六个分区各有页头');
+  eq((H.match(/class="page-title"/g) || []).length, 6, '页头标题各一个');
+  ok(!/page-kicker/.test(H), '页头不再重复导航名称的小标签');
+  ['AI', 'Prism', '增强功能', '新标签页', '外观', '关于'].forEach(function (n) {
+    ok(H.indexOf('class="page-title">' + n + '<') > 0, '页头标题 ' + n);
+  });
+
+  // 卡片结构：标题块（图标可选）+ 设置行 + 卡片内操作
+  ok(/<div class="card-head">/.test(H) && /<div class="card-head-text">/.test(H), '卡片用统一的标题块');
+  ok(/\.card \{[^}]*container-type: inline-size/.test(H), '卡片是容器查询的容器');
+  eq((H.match(/class="card-icon"/g) || []).length, 5, '五张无预览的卡片各有一个图标标题块（含关于页 Browser Info 大卡）');
+  ok(/\.card-icon \{[^}]*background: var\(--ui-accent-soft\)/.test(H), '图标块用强调色浅底');
+  ok(/<div class="rows">/.test(H) && (H.match(/<div class="rows">/g) || []).length >= 6, '设置行成组出现');
+  ok(/\.rows > \.row:first-child \{ border-top: 0; \}/.test(H), '首行不画分隔线');
+  ok(!/\.row:first-child \{[^}]*padding-top: 0/.test(H) && !/\.row:last-child \{[^}]*padding-bottom: 0/.test(H), '行内边距上下对称，悬浮底色不贴边');
+  ok(/\.rows \{[^}]*display: flex;[^}]*flex-direction: column;[^}]*gap: var\(--ui-row-gap\);/.test(H), '设置行组用纵向节奏容器，行块间距走令牌');
+  ok(!/\.card-head:has\(\+ \.rows\)/.test(H) && !/\.rows:last-child \{ margin-bottom/.test(H) && !/max\(0px, calc\(var\(--ui-gap-(?:card|title|block)\) - var\(--ui-row-pad-y\)\)\)/.test(H), '取消归零与负外边距抵消，所有块间距由统一节奏给出');
+  ok(/\.card-actions \{[^}]*margin-top: var\(--ui-gap-card\);[^}]*padding-top: var\(--ui-gap-card\);/.test(H), '卡片内操作区与行组用统一块间距');
+  ok(/\.edge-result \{\s*margin-top: var\(--ui-gap-card\);/.test(H) && /\.sub-block \{\s*border-top: var\(--ui-row-divider\);\s*margin-top: var\(--ui-gap-card\);/.test(H), '结果块与子块跟随统一块间距');
+  ok(/\.row \{[^}]*margin-left: calc\(-1 \* var\(--ui-row-pad-x\)\)/.test(H), '行左右负外边距抵消内边距，文字与标题左对齐');
+
+  // 设置行：名称说明在左、控件在右；窄卡片自动堆叠；开关行始终左右
+  ok(/\.row \{[^}]*display: grid/.test(H) && /\.row \{[^}]*border-top: var\(--ui-row-divider\)/.test(H), '设置行是带分隔线的网格');
+  ok(/@container \(min-width: 520px\) \{[\s\S]{0,200}\.row:not\(\.switch\) \{[\s\S]{0,160}grid-template-columns: minmax\(0, 1fr\) minmax\(220px, 340px\)/.test(H), '卡片够宽时名称在左、控件在右');
+  ok(/\.row\.switch \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto/.test(H), '开关行始终左右排布');
+  ok(/\.row-main > label \{[^}]*font-size: var\(--ui-fs-body\)/.test(H) && /\.row-main > label \{[^}]*font-weight: var\(--ui-row-label-weight\)/.test(H), '设置项名称用正文字号与字重令牌');
+  ok(/\.row-main > \.hint \{ margin-top: var\(--ui-gap-tight\); \}/.test(H), '说明紧贴名称');
+  ok(/\.row-ctl > input\[type="number"\] \{ align-self: flex-end; \}/.test(H), '数字输入框在控件列内靠右对齐，右侧与其它控件齐平');
+  ok(!/field-grid/.test(H), '不再使用双列字段网格');
+  eq((H.match(/class="row switch"/g) || []).length, 2, '两个开关行：无感下载 / 快捷方式');
+
+  // 操作：卡片内操作与页面保存栏
+  ok(/\.card-actions \{[^}]*border-top: var\(--ui-row-divider\)/.test(H), '卡片内操作与设置行同一条分隔线');
+  ok(/\.actions \{[^}]*border: 1px solid var\(--ui-stroke\)/.test(H) && /\.actions \{[^}]*border-radius: var\(--ui-savebar-radius\)/.test(H), '页面保存栏独立成条');
+  ok(/\.actions button \{ margin-left: auto; \}/.test(H) && /\.actions \.status \{ order: -1; \}/.test(H), '保存栏状态在左、按钮在右');
+
+  // 网格：设置类页面单列卡片，新标签页三列自适应，关于两列，外观直接是风格卡
+  ok(!/grid-prism|grid-ext|card-stack/.test(H), 'Prism 与增强功能改为单列卡片');
+  ok(/\.grid-newtab \{[^}]*repeat\(auto-fit, minmax\(300px, 1fr\)\)/.test(H), '新标签页自适应多列');
+  ok(/\.grid-about \{[^}]*repeat\(2, minmax\(0, 1fr\)\)/.test(H), '关于两列');
+  var i = H.indexOf('<section class="page" data-page="appearance"');
+  var sec = H.slice(i, H.indexOf('</section>', i));
+  ok(!/class="card"/.test(sec) && /class="theme-grid"/.test(sec), '外观页不套外层卡片');
+
+  var C = readExt('themes.css');
+  ok(/html\[data-ui-theme="immersive"\] nav\.tabs/.test(C) && !/nav\.side/.test(C), 'Immersive 主题覆盖跟随顶栏导航');
+  ok(/--ui-nav-on-bg: linear-gradient\(135deg, #0a59f7, #3d86ff\)/.test(C), 'Immersive 导航选中态由令牌给出');
+});
+
+t('外观风格：设置页组件按各体系官方规格接管（组件令牌）', function () {
+  var T = readExt('ui-tokens.css');
+  var H = readExt('prism-options.html');
+  var P = readExt('prism-popup.html');
+  var C = readExt('themes.css');
+
+  // 1) 组件令牌集中定义，Fluent 取默认值
+  ['--ui-row-divider', '--ui-row-pad-y', '--ui-row-pad-x', '--ui-row-min-h', '--ui-row-hover-bg',
+   '--ui-row-hover-radius', '--ui-row-label-weight', '--ui-row-gap',
+   '--ui-switch-w: 40px', '--ui-switch-h: 20px', '--ui-switch-thumb: 12px', '--ui-switch-edge: 9px',
+   '--ui-btn-h', '--ui-btn-radius', '--ui-btn-pad-x', '--ui-btn-weight',
+   '--ui-field-h', '--ui-field-radius', '--ui-field-focus-ring',
+   '--ui-card-radius', '--ui-card-shadow', '--ui-card-icon-size', '--ui-card-icon-radius',
+   '--ui-preview-radius', '--ui-savebar-radius',
+   '--ui-nav-radius', '--ui-nav-item-radius', '--ui-nav-item-pad-x', '--ui-nav-item-pad-y',
+   '--ui-nav-hover-bg', '--ui-nav-on-bg', '--ui-nav-on-color', '--ui-nav-on-weight', '--ui-nav-on-shadow',
+   '--ui-sug-pad', '--ui-sug-radius', '--ui-sug-item-radius', '--ui-sug-item-pad-x', '--ui-sug-item-pad-y',
+   '--ui-sug-tr-radius', '--ui-sug-badge-radius', '--ui-sug-tag-pad-y'
+  ].forEach(function (k) {
+    ok(T.indexOf(k) >= 0, '令牌文件定义 ' + k);
+  });
+
+  // 2) 设置页与弹窗只消费令牌，不再写死开关 / 按钮 / 输入框几何
+  [['设置页', H], ['弹窗', P]].forEach(function (pair) {
+    var css = pair[1].slice(pair[1].indexOf('<style>'), pair[1].indexOf('</style>'));
+    ok(/width: var\(--ui-switch-w\)/.test(css) && /height: var\(--ui-switch-h\)/.test(css), pair[0] + ' 开关尺寸走令牌');
+    ok(/left: calc\(var\(--ui-switch-edge\) - var\(--ui-switch-thumb\) \/ 2\)/.test(css), pair[0] + ' 滑块按「中心到边距离」定位');
+    ok(/left: calc\(var\(--ui-switch-w\) - var\(--ui-switch-edge\) - var\(--ui-switch-thumb-on\) \/ 2\)/.test(css), pair[0] + ' 选中滑块按同一距离定位');
+    ok(!/width: 40px; height: 20px/.test(css) && !/translateX\(20px\)/.test(css), pair[0] + ' 不再写死 40×20 与 20px 位移');
+  });
+  ok(/height: var\(--ui-btn-h\)/.test(H) && /border-radius: var\(--ui-btn-radius\)/.test(H), '设置页按钮走按钮令牌');
+  ok(/height: var\(--ui-field-h\)/.test(H) && /border-radius: var\(--ui-field-radius\)/.test(H), '设置页输入框走输入令牌');
+  ok(/box-shadow: var\(--ui-field-focus-ring\)/.test(H), '聚焦环走令牌');
+  ok(/min-height: var\(--ui-row-min-h\)/.test(H) && /border-radius: min\(var\(--ui-row-hover-radius\), var\(--ui-card-radius\)\)/.test(H), '设置行高度与悬浮圆角走令牌，且圆角不超过卡片圆角');
+  ok(/border-radius: var\(--ui-card-radius\)/.test(H) && /box-shadow: var\(--ui-card-shadow\)/.test(H), '卡片圆角与阴影走令牌');
+  ok(/border-radius: var\(--ui-nav-radius\)/.test(H) && /background: var\(--ui-nav-on-bg\)/.test(H), '导航圆角与选中态走令牌');
+  ok(/--ui-nav-radius: 8px/.test(T) && /--ui-nav-item-radius: 6px/.test(T) && /--ui-nav-item-pad-y: 5px/.test(T), 'Fluent 顶栏导航与搜索分类条同形（容器 8 / 项 6 / 项高 30）');
+  ok(/--ui-accent-soft-2: rgba\(0, 120, 212, 0\.18\)/.test(T) && /--ui-nav-on-shadow: inset 0 0 0 1px var\(--ui-accent-soft-2\)/.test(T), 'Fluent 导航选中态带 1px 浅底描边');
+  ok(/nav\.tabs a \{[^}]*padding: var\(--ui-nav-item-pad-y\) var\(--ui-nav-item-pad-x\) var\(--ui-nav-item-pad-y\) var\(--ui-pad-control\);/.test(H), '导航项纵向内边距走令牌');
+
+  // 3) Chrome：Chromium cr_button / cr_toggle / cr_shared_vars 规格
+  var chrome = C.slice(C.indexOf('html[data-ui-theme="chrome"] {'), C.indexOf('/* ======================= Acorn'));
+  ['--ui-btn-h: 36px', '--ui-btn-radius: 100px', '--ui-btn-weight: 500',
+   '--ui-switch-w: 26px', '--ui-switch-h: 16px', '--ui-switch-thumb: 8px', '--ui-switch-thumb-on: 12px',
+   '--ui-switch-edge: 8px', '--ui-row-divider: none', '--ui-row-min-h: 64px', '--ui-row-pad-x: 12px',
+   '--ui-card-radius: 8px', '--ui-nav-on-bg: #d3e3fd', '--ui-field-radius: 8px 8px 0 0'
+  ].forEach(function (k) {
+    ok(chrome.indexOf(k) >= 0, 'Chrome 规格 ' + k);
+  });
+  ok(/html\[data-ui-theme="chrome"\] \.card,\s*html\[data-ui-theme="chrome"\] \.card:hover \{ border-color: transparent; \}/.test(C), 'Chrome 卡片靠阴影不靠描边');
+  ok(/html\[data-ui-theme="chrome"\] button\.primary/.test(C) && /html\[data-ui-theme="chrome"\] \.wrap button,/.test(C), 'Chrome 按钮分文本按钮与填充主按钮');
+
+  // 4) Acorn：tokens-shared.css / moz-toggle.css 规格
+  var acorn = C.slice(C.indexOf('html[data-ui-theme="acorn"] {'), C.indexOf('/* ======================= Immersive Live'));
+  ['--ui-switch-w: 32px', '--ui-switch-h: 16px', '--ui-switch-thumb: 12px', '--ui-switch-edge: 8px',
+   '--ui-btn-h: 32px', '--ui-btn-radius: 4px', '--ui-field-radius: 4px',
+   '--ui-card-radius: 8px', '--ui-row-hover-radius: 4px', '--ui-nav-on-shadow: inset 0 -2px 0 var(--ui-accent)'
+  ].forEach(function (k) {
+    ok(acorn.indexOf(k) >= 0, 'Acorn 规格 ' + k);
+  });
+  ok(/html\[data-ui-theme="acorn"\] \.card,\nhtml\[data-ui-theme="acorn"\] \.top-card,\nhtml\[data-ui-theme="acorn"\] \.modal-card,\nhtml\[data-ui-theme="acorn"\] \.theme-card \{ border-color: color-mix\(in srgb, var\(--ui-text\) 10%, transparent\); \}/.test(C), 'Acorn 卡片描边 10%');
+
+  // 5) Immersive Live：HarmonyOS 开关 / 列表 / 圆角规格
+  var imm = C.slice(C.indexOf('html[data-ui-theme="immersive"] {'), C.indexOf('/* 页面基底'));
+  ['--ui-switch-w: 32px', '--ui-switch-h: 22px', '--ui-switch-radius: 11px', '--ui-switch-thumb: 18px',
+   '--ui-switch-edge: 11px', '--ui-row-min-h: 64px', '--ui-row-pad-x: 13px', '--ui-row-hover-radius: var(--ui-card-radius)',
+   '--ui-btn-radius: 18px', '--ui-field-radius: 18px', '--ui-card-radius: 16px'
+  ].forEach(function (k) {
+    ok(imm.indexOf(k) >= 0, 'Immersive 规格 ' + k);
+  });
+
+  ok((chrome.match(/--ui-nav-item-pad-y: 7px/g) || []).length === 1 && (acorn.match(/--ui-nav-item-pad-y: 7px/g) || []).length === 1 && (imm.match(/--ui-nav-item-pad-y: 7px/g) || []).length === 1, '其余三套主题保持原有导航项高度');
+  // 5b) 深色主题：沉浸的输入框与次要按钮必须有深色玻璃，不能沿用浅色底
+  var immDark = C.slice(C.indexOf('@media (prefers-color-scheme: dark) {', C.indexOf('html[data-ui-theme="immersive"] .wrap input[type="text"]')));
+  ok(/html\[data-ui-theme="immersive"\] \.wrap \.ui-select-trigger,\n[^}]*background-color: rgba\(8, 20, 44, 0\.55\)/.test(immDark), '沉浸深色输入框用深色玻璃底');
+  ok(/html\[data-ui-theme="immersive"\] \.wrap button,\n[^}]*html\[data-ui-theme="immersive"\] \.card button,\n[^}]*\{[^}]*background: rgba\(255, 255, 255, 0\.08\)/.test(immDark), '沉浸深色次要按钮用深色玻璃');
+  ok(/--ui-card-shadow: 0 0\.25px 0\.75px rgba\(0, 0, 0, 0\.20\), 0 2px 6px rgba\(0, 0, 0, 0\.40\)/.test(C), 'Acorn 深色卡片阴影用深色档');
+
+  // 5c) 卡片 / 行 / 字段令牌贯穿设置页、弹窗、授权页、外观卡片与新标签页编辑弹窗
+  var PM = readExt('permission.html');
+  var N = readExt('newtab.html');
+  ok(/--ui-row-gutter: 0px/.test(T), '令牌文件定义行容器留白');
+  ok(/--ui-row-gutter: 8px/.test(chrome) && /--ui-row-gutter: 8px/.test(acorn) && /--ui-row-gutter: 8px/.test(imm), '三套主题的行容器留白 8px');
+  ok(/--ui-row-gap: 0px/.test(T), 'Fluent 行块间距为 0（分隔线风格）');
+  ok(/--ui-row-gap: 4px/.test(chrome) && /--ui-row-gap: 4px/.test(acorn) && /--ui-row-gap: 8px/.test(imm), '无分隔线主题给行块留出底色间隙');
+  ok(!/--ui-row-hover-radius:\s*999px/.test(C) && /--ui-row-hover-radius: var\(--ui-card-radius\)/.test(imm), '内容块行圆角不用胶囊值，与卡片同层级');
+  ok(/\.row \{[^}]*border-radius: min\(var\(--ui-row-hover-radius\), var\(--ui-card-radius\)\)/.test(H) && /\.row \{[^}]*border-radius: min\(var\(--ui-row-hover-radius\), var\(--ui-card-radius\)\)/.test(P), '设置页与弹窗行圆角都受容器卡片封顶（嵌套圆角层级）');
+  ok(/--ui-row-hover-bg: rgba\(10, 89, 247, 0\.08\)/.test(imm) && /--ui-row-hover-bg: rgba\(255, 255, 255, 0\.10\)/.test(C), '沉浸行悬浮底色浅色用主题蓝 8%、深色用白 10%');
+  ok(/\.theme-card \{[^}]*border-radius: var\(--ui-card-radius\)/.test(H) && /\.theme-card \{[^}]*box-shadow: var\(--ui-card-shadow\)/.test(H), '外观选择卡与普通卡片同一套圆角与阴影');
+  ok(/\.theme-preview \{[^}]*border-radius: var\(--ui-preview-radius\)/.test(C), '主题预览圆角走预览令牌');
+  ok(/\.edge-result \{[^}]*border-radius: var\(--ui-card-radius\)/.test(H), '结果块圆角与卡片同一令牌');
+  ok(/\.sub-block \{\s*border-top: var\(--ui-row-divider\)/.test(H) && /\.kv \{[^}]*border-bottom: var\(--ui-row-divider\)/.test(H), '子块与键值行分隔线走行分隔线令牌');
+  ok(/html\[data-ui-theme="chrome"\] \.top-card,\nhtml\[data-ui-theme="chrome"\] \.modal-card,\nhtml\[data-ui-theme="chrome"\] \.theme-card \{ border-color: transparent; \}/.test(C), 'Chrome 弹窗卡 / 主题卡靠阴影不靠描边');
+  ok(/html\[data-ui-theme="chrome"\] \.edge-result \{ border-color: transparent; background: var\(--ui-surface-muted\); \}/.test(C), 'Chrome 结果块用填充底色而非描边');
+  ok(/html\[data-ui-theme="immersive"\] \.card,\nhtml\[data-ui-theme="immersive"\] nav\.tabs,\nhtml\[data-ui-theme="immersive"\] \.top-card,\nhtml\[data-ui-theme="immersive"\] \.theme-card,/.test(C), '沉浸玻璃卡片覆盖外观选择卡');
+  ok(/html\[data-ui-theme="immersive"\] \.card,\n  html\[data-ui-theme="immersive"\] nav\.tabs,\n  html\[data-ui-theme="immersive"\] \.top-card,\n  html\[data-ui-theme="immersive"\] \.theme-card \{/.test(C), '沉浸深色玻璃卡片同样覆盖外观选择卡');
+  ok(/\.theme-option input:checked \+ \.theme-card \{[^}]*box-shadow: 0 0 0 1px var\(--ui-accent\), var\(--ui-card-shadow\);/.test(H), '选中主题卡保留卡片投影');
+
+  // 弹窗：卡片与行都已接入组件令牌
+  ok(/\.top-card \{[^}]*padding: 0 var\(--ui-row-gutter\)/.test(P) && /\.top-card \{[^}]*border-radius: var\(--ui-card-radius\)/.test(P) && /\.top-card \{[^}]*box-shadow: var\(--ui-card-shadow\)/.test(P), '弹窗卡片走卡片令牌');
+  ok(/\.row \{[^}]*min-height: var\(--ui-row-min-h\)/.test(P) && /\.row \{[^}]*border-radius: min\(var\(--ui-row-hover-radius\), var\(--ui-card-radius\)\)/.test(P) && /\.row:hover \{ background: var\(--ui-row-hover-bg\); \}/.test(P), '弹窗设置行走行高与悬浮令牌，圆角同样受卡片封顶');
+  ok(/\.top-head \+ \.row \{ border-top: var\(--ui-row-divider\); \}/.test(P) && /\.row \+ \.row \{ border-top: var\(--ui-row-divider\); margin-top: var\(--ui-row-gap\); \}/.test(P), '弹窗行分隔线与行块间距走令牌');
+  ok(/\.top-head \{[^}]*padding: var\(--ui-gap-card\) calc\(var\(--ui-gap-card\) - var\(--ui-row-gutter\)\) var\(--ui-gap-title\); \}/.test(P) && /\.top-card \{[^}]*padding: 0 var\(--ui-row-gutter\) var\(--ui-row-gutter\)/.test(P), '弹窗标题到行组、行组到卡片底用统一间距与 gutter');
+  ok(/\.head \{[^}]*border-bottom: var\(--ui-row-divider\)/.test(P) && /\.row-title \{[^}]*font-weight: var\(--ui-row-label-weight\)/.test(P), '弹窗页头分隔线与行名称字重走令牌');
+
+  // 授权页：卡片走卡片令牌，按钮是主按钮
+  ok(/<button id="grant" class="primary" type="button">/.test(PM), '授权页按钮声明为主按钮');
+  ok(/\.card \{[^}]*border-radius: var\(--ui-card-radius\)/.test(PM) && /\.card \{[^}]*box-shadow: var\(--ui-card-shadow\)/.test(PM), '授权页卡片走卡片令牌');
+  ok(/height: var\(--ui-btn-h\)/.test(PM) && !/height: var\(--ui-control-h\)/.test(PM), '授权页按钮高度用按钮令牌');
+
+  ok(/html\[data-ui-theme="acorn"\] button\.primary,\nhtml\[data-ui-theme="acorn"\] \.foot \.btn\.primary \{[^}]*color: var\(--ui-on-accent\);/.test(C), 'Acorn 主按钮文字随深浅色切换');
+  ok(/html\[data-ui-theme="immersive"\] \.wrap button\.primary:hover,\n  html\[data-ui-theme="immersive"\] \.card button\.primary:hover/.test(C), '沉浸深色主按钮悬浮态不被次要按钮规则覆盖');
+
+  // 新标签页：多语言搜索开关与编辑弹窗输入框跟随主题
+  ok(/\.lang-switch \.switch-track \{[^}]*width: var\(--ui-switch-w\)/.test(N) && /\.lang-switch \.switch-track \{[^}]*height: var\(--ui-switch-h\)/.test(N), '新标签页语言开关轨道走切换令牌');
+  ok(/\.lang-switch \.switch-thumb \{[^}]*left: calc\(var\(--ui-switch-edge\) - var\(--ui-switch-thumb\) \/ 2\)/.test(N), '语言开关滑块按中心到边距离定位');
+  ok(/\.lang-switch\[aria-checked="true"\] \.switch-thumb \{[^}]*left: calc\(var\(--ui-switch-w\) - var\(--ui-switch-edge\) - var\(--ui-switch-thumb-on\) \/ 2\)/.test(N), '语言开关选中滑块按同一距离定位');
+  ok(!/translateX\(1[01]px\)/.test(N), '语言开关不再写死滑块位移');
+  ok(/html\[data-ui-theme="chrome"\] \.sc-panel input,\nhtml\[data-ui-theme="acorn"\] \.sc-panel input,\nhtml\[data-ui-theme="immersive"\] \.sc-panel input \{/.test(C), '非 Fluent 编辑弹窗输入框走字段令牌');
+  ok(/html\[data-ui-theme="immersive"\] \.sc-panel input:focus \{[^}]*box-shadow: var\(--ui-field-focus-ring\);/.test(C), '编辑弹窗输入聚焦环走令牌');
+  ok(/html\[data-ui-theme="chrome"\] \.sc-head,\nhtml\[data-ui-theme="chrome"\] \.sc-icon-picker,/.test(C), '非 Fluent 编辑弹窗分区线去掉');
+
+  // 5d) 交互细节对齐开源组件库：字重 / 禁用 / 焦点环 / 悬停与按下 / 填充式输入框 / 下拉箭头 / 开关涟漪
+  ok(/--ui-disabled-opacity: 0\.4/.test(T) && /--ui-weight-heading: 600/.test(T) && /--ui-btn-border: var\(--ui-field-border\)/.test(T) && /--ui-btn-min-w: 0px/.test(T) && /--ui-card-shadow-hover: none/.test(T), '字重 / 禁用 / 按钮边框 / 卡片悬浮阴影有 Fluent 默认令牌');
+  ok(/\.page-title \{[^}]*font-weight: var\(--ui-weight-heading\)/.test(H) && /\.card h3 \{[^}]*font-weight: var\(--ui-weight-heading\)/.test(H) && /\.theme-name \{[^}]*font-weight: var\(--ui-weight-heading\)/.test(H), '设置页标题字重走令牌');
+  ok(/\.head-name \{[^}]*font-weight: var\(--ui-weight-heading\)/.test(P) && /\.top-name \{[^}]*font-weight: var\(--ui-weight-heading\)/.test(P), '弹窗标题字重走令牌');
+  ok(/font-weight: var\(--ui-weight-heading\)/.test(PM), '授权页标题字重走令牌');
+  ok(/button:disabled \{ opacity: var\(--ui-disabled-opacity\); cursor: not-allowed; \}/.test(H), '设置页禁用透明度走令牌');
+  ok(/\.edge-icon-btn \{\s*flex: none;\s*min-width: 0;/.test(H), '图标按钮不参与按钮最小宽');
+  ok(/button:active \{ background: var\(--ui-surface-press\); \}/.test(H), 'Fluent 按钮按下用按下底色令牌');
+
+  // Chrome：cr_input filled / cr_button / cr_toggle / cr_checkbox 状态
+  ok(/--ui-field-bg: #e1e3e1/.test(chrome) && /--ui-field-radius: 8px 8px 0 0/.test(chrome) && /--ui-field-focus-ring: inset 0 -2px 0 0 var\(--ui-accent\)/.test(chrome), 'Chrome 输入框用 cr-input filled 规格');
+  ok(/--ui-btn-border: #a8c7fa/.test(chrome) && /--ui-btn-min-w: 5\.14em/.test(chrome) && /--ui-weight-heading: 500/.test(chrome) && /--ui-disabled-opacity: 0\.38/.test(chrome), 'Chrome 按钮描边 / 最小宽 / 标题字重 / 禁用透明度');
+  ok(/--ui-switch-border: 1px solid #747775/.test(chrome) && /--ui-switch-off-bg: #e1e3e1/.test(chrome) && /--ui-switch-hover-border: #747775/.test(chrome), 'Chrome 开关轨道用 surface-variant + outline');
+  ok(/html\[data-ui-theme="chrome"\] \.toggle \.thumb::before \{[^}]*width: 20px; height: 20px;/.test(C) && /html\[data-ui-theme="chrome"\] \.toggle:hover \.thumb::before/.test(C), 'Chrome 开关悬停出现 20px 圆形涟漪');
+  ok(/html\[data-ui-theme="chrome"\] \.toggle input:not\(:checked\):active \+ \.track \.thumb \{[^}]*width: 10px; height: 10px;/.test(C) && /html\[data-ui-theme="chrome"\] \.toggle input:checked:active \+ \.track \.thumb \{[^}]*width: 14px; height: 14px;/.test(C), 'Chrome 开关按下滑块放大 10 / 14');
+  ok(/html\[data-ui-theme="chrome"\] \.toggle:hover input:checked \+ \.track \.thumb \{ background: #d3e3fd; \}/.test(C) && /html\[data-ui-theme="chrome"\] \.toggle:hover input:checked \+ \.track \.thumb \{ background: #0842a0; \}/.test(C), 'Chrome 开关选中悬停换 primary-container（深浅各一）');
+  ok(/--ui-nav-on-bg: #0842a0/.test(C) && /--ui-on-accent: #062e6f/.test(C), 'Chrome 深色导航容器与 on-primary 对齐 cr_shared_vars');
+  ok(/html\[data-ui-theme="chrome"\] \.wrap button:active,[\s\S]{0,160}color-mix\(in srgb, var\(--ui-text\) 12%, transparent\)/.test(C), 'Chrome 按钮按下叠 12% 状态层');
+  ok(/html\[data-ui-theme="chrome"\] \.ui-select-chev-stroke \{ display: none; \}/.test(C) && /html\[data-ui-theme="chrome"\] \.ui-select-chev-fill \{ display: block; fill: currentColor; stroke: none; \}/.test(C), 'Chrome 自定义下拉用填充三角箭头');
+  ok(/html\[data-ui-theme="chrome"\] \{\n    --bg: #202124;[\s\S]{0,2200}--ui-field-bg: #444746;[\s\S]{0,200}--ui-field-border-strong: #8e918f;/.test(C) && /--ui-btn-border: #047db7;/.test(C) && /--ui-switch-off-bg: #444746;/.test(C), 'Chrome 深色输入框 / 按钮描边 / 开关用深色档');
+
+  // Acorn：moz-button / moz-toggle 状态
+  ok(/--ui-btn-weight: 600/.test(acorn) && /--ui-btn-border: transparent/.test(acorn) && /--ui-field-focus-ring: 0 0 0 2px var\(--ui-accent\)/.test(acorn) && /--ui-disabled-opacity: 0\.5/.test(acorn), 'Acorn 按钮字重 / 无描边 / 输入聚焦环 / 禁用透明度');
+  ok(/--ui-card-shadow-hover: 0 0\.5px 2px rgba\(0, 0, 0, 0\.05\), 0 4px 16px rgba\(0, 0, 0, 0\.10\)/.test(acorn) && /--ui-card-shadow-hover: 0 0\.5px 2px rgba\(0, 0, 0, 0\.20\), 0 4px 16px rgba\(0, 0, 0, 0\.40\)/.test(C), 'Acorn 卡片悬浮阴影 level-4 深浅各一档');
+  ok(/html\[data-ui-theme="acorn"\] \.wrap button \{[^}]*background: color-mix\(in srgb, var\(--ui-text\) 13%, transparent\)[^}]*border-color: transparent/s.test(C) || /html\[data-ui-theme="acorn"\] \.wrap button,[\s\S]{0,160}background: color-mix\(in srgb, var\(--ui-text\) 13%, transparent\);[\s\S]{0,120}border-color: transparent;/.test(C), 'Acorn 次要按钮 13% 底且无描边');
+  ok(/html\[data-ui-theme="acorn"\] \.wrap button:hover,[\s\S]{0,200}17%, transparent/.test(C) && /html\[data-ui-theme="acorn"\] \.wrap button:active,[\s\S]{0,200}30%, transparent/.test(C), 'Acorn 按钮悬停 17% / 按下 30%');
+  ok(/html\[data-ui-theme="acorn"\] button\.primary:active \{[^}]*color-mix\(in srgb, var\(--ui-accent\) 80%, #000\)/.test(C) && /html\[data-ui-theme="acorn"\] button:focus-visible,[\s\S]{0,120}outline: 2px solid var\(--ui-accent\)/.test(C), 'Acorn 主按钮按下加深、焦点环用主色');
+  ok(/html\[data-ui-theme="acorn"\] \.toggle input:not\(:checked\):active \+ \.track \{ background: color-mix\(in srgb, var\(--ui-text\) 30%, transparent\); \}/.test(C) && /html\[data-ui-theme="acorn"\] \.toggle:hover input:checked \+ \.track \{ background: var\(--ui-accent-hover\); \}/.test(C), 'Acorn 开关悬停 / 按下状态');
+  ok(/html\[data-ui-theme="acorn"\] \.wrap \.ui-select-trigger:focus,[\s\S]{0,200}box-shadow: var\(--ui-field-focus-ring\);/.test(C), 'Acorn 自定义下拉触发器聚焦环走字段令牌');
+
+  // Immersive：HarmonyOS 按下 / 焦点 / 权重
+  ok(/--ui-weight-heading: 500/.test(imm) && /--ui-disabled-opacity: 0\.4/.test(imm), 'Immersive 标题 Medium、禁用 40%');
+  ok(/html\[data-ui-theme="immersive"\] \.wrap button:active,[\s\S]{0,160}rgba\(255, 255, 255, 0\.78\)/.test(C) && /html\[data-ui-theme="immersive"\] button\.primary:active \{ background: linear-gradient\(135deg, #0840b8, #2f70ea\); \}/.test(C), 'Immersive 按钮按下态');
+  ok(/html\[data-ui-theme="immersive"\] button:focus-visible,[\s\S]{0,120}outline: 2px solid var\(--ui-accent\)/.test(C), 'Immersive 按钮焦点环用主色');
+  ok(/html\[data-ui-theme="immersive"\] \.ui-select-menu \{\n  backdrop-filter: blur\(30px\) saturate\(180%\);/.test(C), 'Immersive 自定义下拉菜单带玻璃模糊');
+
+  // 5e) 触发式浮层：译文块衔接、下拉滚动条、菜单 / 编辑弹窗 / 语音 / 录音态
+  ok(/\.sug \{[^}]*scrollbar-width: thin;[^}]*scrollbar-color: var\(--stroke-strong\) transparent;/.test(N) && /\.sug::-webkit-scrollbar \{[^}]*width: 8px;/.test(N), '联想下拉滚动条细且跟主题描边色');
+  var NJ = readExt('newtab.js');
+  ok(/\.sug \{[^}]*padding: var\(--ui-sug-pad\);[^}]*border-radius: var\(--ui-sug-radius\);/.test(N) && /\.sug li \{[^}]*padding: var\(--ui-sug-item-pad-y\) var\(--ui-sug-item-pad-x\);[^}]*border-radius: var\(--ui-sug-item-radius\);/.test(N), '联想下拉容器与行的内边距 / 圆角走令牌');
+  ok(/\.sug li\.tr-sug \{[^}]*border-radius: var\(--ui-sug-tr-radius\) var\(--ui-sug-tr-radius\) 0 0;/.test(N) && /\.sug li\.tr-tag \{[^}]*border-radius: 0 0 var\(--ui-sug-tr-radius\) var\(--ui-sug-tr-radius\);/.test(N) && !/\.sug li\.tag \{[^}]*border-radius/.test(N), '译文块成组圆角由同一令牌推导；联想来源行只做分隔线');
+  ok(/\.sug li\.tr-tag \{[^}]*margin: 0;/.test(N) && /\.sug li\.tr-tag:not\(:last-child\) \{[^}]*margin-bottom: calc\(var\(--ui-sug-pad\) \+ 1px\);/.test(N) && !/margin-bottom: calc\(-1 \* var\(--ui-sug-pad\)\)/.test(N), '所有行都住在容器内边距里：只在后面还有内容时加间隔，末行不抵容器内边距');
+  ok(/\.sug li\.tag \{[^}]*margin-top: var\(--ui-sug-pad\);/.test(N) && /\.sug li\.tag \{/.test(N) && !/\.sug li\.tag:last-child/.test(N) && !/\.sug li\.tr-tag:last-child/.test(N), '联想来源行与译文来源行一视同仁，没有末行负外边距特例');
+  ok(/--search-border: 1px;/.test(N) && /\.sug \{[^}]*left: calc\(-1 \* var\(--search-border\)\);[^}]*right: calc\(-1 \* var\(--search-border\)\);[^}]*top: calc\(100% \+ 6px \+ var\(--search-border\)\);/.test(N), '下拉按外缘对齐搜索框、距框底恒为 6px（绝对定位包含块按 1px 边框补偿）');
+  ok(/\.sug li\.tag \{[^}]*margin-top: var\(--ui-sug-pad\);/.test(N) && /\.sug li\.tag \{[^}]*padding: var\(--ui-sug-tag-pad-y\) var\(--ui-sug-item-pad-x\);/.test(N) && /\.sug li\.tr-tag \{[^}]*padding: var\(--ui-sug-tag-pad-y\) var\(--ui-sug-item-pad-x\);/.test(N), '来源行与联想词共用左右内边距，上间距跟容器内边距');
+  ok(/--ui-sug-pad: 4px;/.test(T) && /--ui-sug-item-pad-x: 16px;/.test(T) && /--ui-sug-tr-radius: 6px;/.test(T) && /--ui-sug-badge-radius: 4px;/.test(T), 'Fluent 联想下拉几何默认令牌');
+  ok(/--ui-sug-pad: 8px;[\s\S]{0,200}--ui-sug-item-pad-x: 16px;[\s\S]{0,160}--ui-sug-tr-radius: 12px;/.test(chrome) && /--ui-sug-pad: 6px;[\s\S]{0,200}--ui-sug-item-pad-x: 14px;[\s\S]{0,160}--ui-sug-tr-radius: 12px;/.test(acorn) && /--ui-sug-pad: 8px;[\s\S]{0,200}--ui-sug-item-pad-x: 16px;[\s\S]{0,160}--ui-sug-tr-radius: 16px;/.test(imm), '三主题以令牌声明自己的下拉内边距 / 行内边距 / 译文块圆角');
+  ok(!/data-ui-theme="(?:chrome|acorn|immersive)"\] \.sug li\.(?:tag|tr-tag):last-child/.test(C) && !/data-ui-theme="(?:chrome|acorn|immersive)"\] \.sug li\.tr-tag:not\(:last-child\)/.test(C) && !/data-ui-theme="(?:chrome|acorn|immersive)"\] \.sug li\.tr-sug \{ border-radius/.test(C), '主题不再为末行 / 来源行 / 译文块写死外边距与圆角');
+  ok(!/var pad = 12;/.test(NJ) && /var cs = getComputedStyle\(sug\);/.test(NJ) && /function outerH\(el\)/.test(NJ), 'fitRows 按实际样式计算内边距与来源行外边距，不硬编码 12px');
+  ok(!/\.translate-result|\.tr-copy/.test(C), '主题里不再保留旧译文卡片的死规则');
+  ok(/html\[data-ui-theme="chrome"\] \.sug li:not\(\.tag\):not\(\.tr-tag\):not\(\.tr-sug\):not\(\.on\):hover \{[^}]*var\(--ui-text\) 8%/.test(C) && /html\[data-ui-theme="chrome"\] \.sug li\.tr-sug:hover \{[^}]*var\(--ui-accent\) 16%/.test(C), 'Chrome 联想行悬停用中性 8% 状态层，译文项叠主色');
+  ok(/html\[data-ui-theme="acorn"\] \.sug li:not\(\.tag\):not\(\.tr-tag\):not\(\.tr-sug\):not\(\.on\):hover \{\n  background: var\(--ui-row-hover-bg\);/.test(C), 'Acorn 联想行悬停用中性悬浮底');
+  ok(/html\[data-ui-theme="chrome"\] \.shortcut-menu button:hover \{[^}]*var\(--ui-text\) 8%/.test(C) && /html\[data-ui-theme="acorn"\] \.shortcut-menu button:hover \{[^}]*var\(--ui-row-hover-bg\)/.test(C), 'Chrome / Acorn 菜单项悬停统一用中性状态层');
+  ok(/html\[data-ui-theme\]:not\(\[data-ui-theme="fluent"\]\) \.shortcut-menu button\.danger:hover \{[^}]*color-mix\(in srgb, var\(--danger\) 12%/.test(C) && /html\[data-ui-theme\]:not\(\[data-ui-theme="fluent"\]\) \.mic-btn\.recording,[\s\S]{0,220}var\(--danger\) 12%/.test(C), '危险菜单项与录音麦克风在非 Fluent 主题下保持危险色');
+  ok(/\.mic-btn\.recording \{\n    color: var\(--danger\);/.test(N) && !/#ea4335/.test(N), '新标签页录制态不再写死红色');
+  ok(/html\[data-ui-theme="chrome"\] \.sc-actions button \{[^}]*border-color: var\(--ui-btn-border\)[^}]*color: var\(--ui-accent\)/.test(C) && /html\[data-ui-theme="acorn"\] \.sc-actions button \{[^}]*background: color-mix\(in srgb, var\(--ui-text\) 13%, transparent\)/.test(C) && /html\[data-ui-theme="immersive"\] \.sc-actions button:hover \{ background: rgba\(255, 255, 255, 0\.78\); \}/.test(C), '编辑弹窗按钮在 Chrome / Acorn / Immersive 跟随各自按钮规范');
+  ok(/html\[data-ui-theme="acorn"\] \.sc-seg \{ border-radius: var\(--ui-btn-radius\); \}/.test(C) && /html\[data-ui-theme="acorn"\] \.sc-actions button\.primary \{[^}]*background: var\(--ui-accent\);/.test(C), 'Acorn 编辑弹窗分段与主按钮用方形圆角与纯色强调色');
+  ok(/html\[data-ui-theme="immersive"\] \.sug li:not\(\.tag\):not\(\.tr-tag\):hover,\nhtml\[data-ui-theme="immersive"\] \.sug li\.on \{/.test(C), '沉浸联想行悬浮不带上不可点的来源行 / Bing 提示行');
+  ok(/html\[data-ui-theme="acorn"\] \.voice-status \.wave i \{\n  background: linear-gradient\(180deg, #b58cff, #ff9d6c\);/.test(C), 'Acorn 语音波形跟随紫→橙配色');
+  ok(/html\[data-ui-theme="immersive"\] \.sc-actions button\.primary:hover \{[^}]*#2c6ee2/.test(C) && /html\[data-ui-theme="immersive"\] \.sc-actions button\.primary:hover \{[^}]*#2c6ee2/.test(C.slice(C.indexOf('@media (prefers-color-scheme: dark)'))), '沉浸编辑弹窗主按钮悬停态（深浅各一）');
+
+  // 5f) 自定义下拉选择（ui-select）：主题化触发器 + 菜单 + 选项，原生 select 仍是数据源
+  var SC = readExt('ui-select.css');
+  var SJ = readExt('ui-select.js');
+  var OJ = readExt('prism-options.js');
+  ok(/<link rel="stylesheet" href="ui-select\.css">\s*<link rel="stylesheet" href="themes\.css">/.test(H), '下拉组件样式在主题样式之前引入');
+  ok(/<script src="ui-select\.js"><\/script>\s*<script src="ua-report\.js"><\/script>\s*<script src="browser-info\.js"><\/script>\s*<script src="engines\.js"><\/script>/.test(H), '下拉组件、UA 报告与 Browser Info 脚本在业务脚本之前加载');
+  ok(/<select id="provider">/.test(H) && /<select id="model"><\/select>/.test(H) && /<select id="fetchProvider">/.test(H) && /<select id="voiceProvider"><\/select>/.test(H), '原生 select 保留为数据源');
+  ok(/--ui-select-menu-bg: var\(--ui-surface\)/.test(T) && /--ui-select-option-h: 34px/.test(T) && /--ui-select-option-on-bg: var\(--ui-surface-muted\)/.test(T) && /--ui-select-check-color: var\(--ui-accent\)/.test(T), 'Fluent 下拉菜单默认令牌');
+  ok(/--ui-select-option-h: 36px/.test(chrome) && /--ui-select-option-radius: 999px/.test(chrome) && /--ui-select-option-on-bg: var\(--ui-nav-on-bg\)/.test(chrome), 'Chrome 下拉：M3 胶囊选项 + primary-container 选中底');
+  ok(/--ui-select-option-h: 32px/.test(acorn) && /--ui-select-option-radius: 4px/.test(acorn) && /--ui-select-option-on-color: var\(--ui-accent\)/.test(acorn), 'Acorn 下拉：4px 选项 + accent 选中');
+  ok(/--ui-select-option-h: 40px/.test(imm) && /--ui-select-option-radius: 999px/.test(imm) && /--ui-select-option-on-bg: var\(--ui-nav-on-bg\)/.test(imm) && /--ui-select-option-on-color: #ffffff/.test(imm), 'Immersive 下拉：胶囊选项 + 渐变选中');
+  ok(/--ui-select-menu-bg: rgba\(17, 34, 68, 0\.78\)/.test(C) && /--ui-select-option-hover-bg: rgba\(255, 255, 255, 0\.10\)/.test(C), 'Immersive 深色下拉菜单用深色玻璃');
+  ok(!/\.wrap select/.test(C), '主题里不再给原生 select 写样式（字段规则指向触发器）');
+  ok(/html\[data-ui-theme="chrome"\] \.wrap \.ui-select-trigger,/.test(C) && /html\[data-ui-theme="acorn"\] \.wrap \.ui-select-trigger,/.test(C) && /html\[data-ui-theme="immersive"\] \.wrap \.ui-select-trigger,/.test(C), '触发器与输入框共用主题字段规则');
+  ok(/\.ui-select-trigger \{[^}]*height: var\(--ui-field-h\);[^}]*border-radius: var\(--ui-field-radius\);[^}]*background: var\(--ui-field-bg\)/.test(SC), '触发器复用字段令牌');
+  ok(/\.ui-select-trigger:focus-visible,\n\.ui-select\.is-open \.ui-select-trigger \{[^}]*box-shadow: var\(--ui-field-focus-ring\)/.test(SC), '触发器聚焦环走字段令牌');
+  ok(/\.ui-select-menu \{[^}]*background: var\(--ui-select-menu-bg\);[^}]*border: var\(--ui-select-menu-border\);[^}]*border-radius: var\(--ui-select-menu-radius\);[^}]*box-shadow: var\(--ui-select-menu-shadow\)/.test(SC), '菜单外观走下拉令牌');
+  ok(/\.ui-select-option \{[^}]*min-height: var\(--ui-select-option-h\);[^}]*border-radius: var\(--ui-select-option-radius\)/.test(SC) && /aria-selected="true"\] \{[^}]*background: var\(--ui-select-option-on-bg\)/.test(SC) && /aria-selected="true"\] \.ui-select-check \{ opacity: 1; \}/.test(SC), '选项几何 / 选中态 / 对勾走令牌');
+  ok(/prefers-reduced-motion: reduce\) \{[\s\S]{0,120}\.ui-select-menu \{ animation: none; \}/.test(SC), '减少动效时停用菜单动画');
+  ok(!/font-size:\s*\d/.test(SC) && !/#[0-9a-fA-F]{3,6}/.test(SC.replace(/\/\*[\s\S]*?\*\//g, '')), '下拉组件样式没有字面字号与颜色');
+  ok(/dataset\.uiSelect/.test(SJ) && /classList\.add\('ui-select-native'\)/.test(SJ), '增强原生 select 并保留为数据源');
+  ok(/role', 'combobox'/.test(SJ) && /aria-haspopup', 'listbox'/.test(SJ) && /aria-controls/.test(SJ) && /role', 'listbox'/.test(SJ) && /aria-selected/.test(SJ), 'ARIA combobox / listbox 结构');
+  ok(/ArrowDown/.test(SJ) && /ArrowUp/.test(SJ) && /Home/.test(SJ) && /End/.test(SJ) && /Escape/.test(SJ) && /aria-activedescendant/.test(SJ), '键盘导航与活动项标注');
+  ok(/select\.dispatchEvent\(new Event\('change', \{ bubbles: true \}\)\)/.test(SJ), '选择后写回原生 select 并派发 change');
+  ok(/MutationObserver/.test(SJ) && /function sync\(target\)/.test(SJ) && /syncAll: syncAll/.test(SJ), '选项 / 状态变化自动同步，并暴露 sync API');
+  ok(/label\.addEventListener\('click'/.test(SJ), '点击 label 打开自定义下拉');
+  ok(/function syncSelect\(target\)/.test(OJ) && /syncSelect\(sel\);/.test(OJ) && /syncSelect\(id\);/.test(OJ) && /syncSelect\('voiceProvider'\);/.test(OJ) && /syncSelect\(\);/.test(OJ), '设置页在填充 / 初始化后同步自定义下拉');
+
+  // 6) 主题里不再有打不到元素的旧选择器
+  ok(!/nav\.side/.test(C), '不再有 nav.side');
+  ok(!/html\[data-ui-theme="immersive"\] \.head \{/.test(C), '不再有 .head 死规则');
+  ok(!/html\[data-ui-theme="(?:chrome|acorn|immersive)"\] \.toggle input:checked \+ \.track \{/.test(C), '开关选中态交给令牌');
+});
+
+t('第三方声明：覆盖外观风格标识与归属', function () {
+  var N = readExt('THIRD-PARTY-NOTICES.md');
+  ok(/设置 → 外观/.test(N) && /Microsoft Fluent 2/.test(N) && /Material Design 3/.test(N) && /Firefox Project Nova/.test(N) && /HarmonyOS 7 沉浸光感/.test(N), '声明列出四种外观风格及其设计体系');
+  ok(/Microsoft Corporation/.test(N) && /Google LLC/.test(N) && /Mozilla Foundation/.test(N) && /华为技术有限公司/.test(N), '声明列出对应权利人');
+  ok(/不代表通过了任何官方认证/.test(N) && /未与上述任何公司建立合作、赞助、授权或背书关系/.test(N), '声明含非认证与非背书关系');
+  ok(!/「依据 … 设计语言」/.test(N) && /依据 <设计体系名>/.test(N), '声明用变量说明而非省略号');
+});
+
+/* ---------- 触发态回归锁：禁用项 / 无效输入 / 错误换行（2026-12-23 QA） ---------- */
+t('触发态：首末快捷方式不能上移/下移时置灰禁用', function () {
+  var JS = readExt('newtab.js'), H = readExt('newtab.html');
+  ok(/row\[1\] === 'up' && idx === 0/.test(JS) && /row\[1\] === 'down' && idx === list\.length - 1/.test(JS) && /b\.disabled = true/.test(JS), 'openMenu 按位置禁用上移/下移');
+  ok(/\.shortcut-menu button:disabled \{ opacity: var\(--ui-disabled-opacity\); cursor: default; pointer-events: none; \}/.test(H), '禁用项置灰且不响应悬停');
+});
+t('触发态：Edge 加载项输入无效时显示可见错误', function () {
+  var H = readExt('prism-options.html'), J = readExt('prism-options.js');
+  ok(/id="edgeErr" role="status" hidden/.test(H) && /\.edge-input\.is-invalid,/.test(H) && /\.edge-input\.is-invalid:hover \{ border-color: var\(--ui-danger\)/.test(H), '错误槽 + 输入框红色描边');
+  ok(/html\[data-ui-theme\] \.wrap \.edge-input input\[type="text"\],[\s\S]{0,420}\{\s*border: 0;\s*background: transparent;\s*box-shadow: none;\s*\}/.test(H), '带图标输入框内部原生 input 在四套主题下都清零，不叠出第二层底与焦点环');
+  ok(/setEdgeInvalid\(true\)/.test(J) && /未识别到有效的加载项 ID/.test(J) && /setEdgeInvalid\(false\)/.test(J), '无效输入写错误文案，重新输入清除');
+});
+t('触发态：麦克风授权页长错误换行平衡', function () {
+  ok(/#msg \{[^}]*text-wrap: balance;/.test(readExt('permission.html')), '#msg 使用 text-wrap: balance 避免末行孤字');
 });
 
 setTimeout(settle, 100); // 同步测试跑完后给 Promise 型测试留出微任务时间

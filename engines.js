@@ -198,15 +198,14 @@
       logo: 'icons/douyin.svg',
       darkLogo: true,   // 图形主体为深蓝到黑，深色模式下需提亮才可见
       suggest: {
-        // 页面同款接口；in_tfs 与搜索共用免登录开关
-        build: function (w, opts) {
+        // 页面同款公开联想接口
+        build: function (w) {
           var q = new URLSearchParams({
             keyword: w,
             source: 'm_general',
             aid: '581610',
             app_name: 'website_douyin_search',
-            device_brand: 'Chrome',
-            in_tfs: (opts && opts.douyinNoLogin) ? 'PC' : ''
+            device_brand: 'Chrome'
           });
           return { url: 'https://so.douyin.com/aweme/v1/m_web/search/sug/?' + q.toString() };
         },
@@ -229,10 +228,9 @@
         live: { label: '直播', icon: 'live', placeholder: '在 {name}中搜索直播' },
         user: { label: '用户', icon: 'user', placeholder: '在 {name}中搜索用户' }
       },
-      // pd 跟随分类；免登录开关决定是否追加 in_tfs
-      suffix: function (cat, opts) {
-        var pd = cat || 'general';
-        return '&pd=' + pd + ((opts && opts.douyinNoLogin) ? '&in_tfs=PC' : '');
+      // pd 跟随分类
+      suffix: function (cat) {
+        return '&pd=' + (cat || 'general');
       }
     }
   };

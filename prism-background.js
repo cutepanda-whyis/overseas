@@ -53,27 +53,30 @@
   // 请求时限（毫秒）：没有上限时，按钮禁用态与卡片的加载态会无限等待
   var TIMEOUTS = { model: 45000, models: 15000 };
 
-  // 本机或局域网上的模型服务通常不设 Key，按地址判定后不强制要求
-  function keyOptionalEndpoint(endpoint) {
-    try {
-      var host = new URL(String(endpoint || '').trim()).hostname;
-      return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '0.0.0.0'
-        || /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
-    } catch (e) { return false; }
+  // 本地或内网部署的模型服务（LM Studio / Ollama 等）通常不设 Key：环回地址、私网 IP、
+  // Tailscale 网段、mDNS 域名与容器 / 局域网短名都按本地处理，不强制要求 Key。
+  function localHost(host) {
+    if (!host) return false;
+    var h = String(host).toLowerCase().replace(/^\[|\]$/g, '');
+    if (h === 'localhost' || /\.localhost$/.test(h)) return true;
+    if (h === '::1' || h === '0.0.0.0') return true;
+    if (/^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
+    if (/^169\.254\./.test(h) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h)) return true;
+    if (/^f[cd][0-9a-f]{2}:/.test(h) || /^fe80:/.test(h)) return true;
+    if (/\.local$/.test(h)) return true;
+    if (h === 'host.docker.internal' || h === 'gateway.docker.internal') return true;
+    return h.indexOf('.') < 0 && h.indexOf(':') < 0;
   }
 
-  // 远程 http:// 会用明文发送 API Key；本机/局域网模型服务通常只有 http，属正常场景
-  function insecureRemoteEndpoint(endpoint) {
-    var s = String(endpoint || '').trim();
-    if (!/^http:\/\//i.test(s)) return false;
-    return !keyOptionalEndpoint(s);
+  function keyOptionalEndpoint(endpoint, provider) {
+    if (provider === 'lmstudio') return true;
+    try { return localHost(new URL(String(endpoint || '').trim()).hostname); } catch (e) { return false; }
   }
 
   function modelConfigProblem(cfg) {
     if (!cfg.endpoint) return '未填 API 地址';
     if (!cfg.model) return '未填模型名称';
-    if (!cfg.key && !keyOptionalEndpoint(cfg.endpoint)) return '未填 API Key';
-    if (cfg.key && insecureRemoteEndpoint(cfg.endpoint)) return '请使用 HTTPS 地址';
+    if (!cfg.key && !keyOptionalEndpoint(cfg.endpoint, cfg.provider)) return '未填 API Key';
     return '';
   }
 
@@ -697,15 +700,67 @@
     return true;
   }
 
+  // 内容脚本只需要的最小开关，不回传密钥或完整配置
+  function contentExtConfig(cfg) {
+    cfg = cfg || {};
+    return { edgeStoreInject: cfg.edgeStoreInject !== false };
+  }
+
+  /* 配置与密钥只允许扩展可信上下文（后台 / 设置页 / 弹窗）直接读；
+     内容脚本改为经 prism:getConfig / ext:getConfig 取所需的开关布尔值 */
+  try {
+    if (chrome.storage && chrome.storage.local && typeof chrome.storage.local.setAccessLevel === 'function') {
+      var lockP = chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+      if (lockP && typeof lockP.catch === 'function') lockP.catch(function () {});
+    }
+  } catch (e) {}
+
+  /* 扩展搜索开关变更：后台推给各标签页的内容脚本（内容脚本不再监听 storage） */
+  try {
+    if (chrome.storage && chrome.storage.onChanged && chrome.storage.onChanged.addListener) {
+      chrome.storage.onChanged.addListener(function (changes, area) {
+        if (area !== 'local' || !changes || !changes.extSearchConfig) return;
+        var cfg = contentExtConfig(changes.extSearchConfig.newValue);
+        try {
+          if (!chrome.tabs || !chrome.tabs.query) return;
+          chrome.tabs.query({}, function (tabs) {
+            (tabs || []).forEach(function (t) {
+              if (!t || t.id == null) return;
+              try {
+                chrome.tabs.sendMessage(t.id, { type: 'ext:configChanged', config: cfg }, function () {
+                  void chrome.runtime.lastError;
+                });
+              } catch (e) {}
+            });
+          });
+        } catch (e) {}
+      });
+    }
+  } catch (e) {}
+
   chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     if (!msg || !msg.type) return;
     if (!trustedSender(sender)) return;
 
+    if (msg.type === 'prism:getConfig') {
+      chrome.storage.local.get(['prismConfig', 'siConfig'], function (res) {
+        var cfg = Object.assign({}, (res && res.siConfig) || {}, (res && res.prismConfig) || {});
+        sendResponse({ enabled: !!cfg.enabled });
+      });
+      return true;
+    }
+
+    if (msg.type === 'ext:getConfig') {
+      chrome.storage.local.get(['extSearchConfig'], function (res) {
+        sendResponse(contentExtConfig(res && res.extSearchConfig));
+      });
+      return true;
+    }
+
     if (msg.type === 'ai:listModels') {
       var lc = Object.assign({}, AI_DEFAULTS, msg.config || {});
       if (!lc.endpoint) { sendResponse({ ok: false, error: '未填 API 地址' }); return; }
-      if (!lc.key && !keyOptionalEndpoint(lc.endpoint)) { sendResponse({ ok: false, error: '未填 API Key' }); return; }
-      if (lc.key && insecureRemoteEndpoint(lc.endpoint)) { sendResponse({ ok: false, error: '请使用 HTTPS 地址' }); return; }
+      if (!lc.key && !keyOptionalEndpoint(lc.endpoint, lc.provider)) { sendResponse({ ok: false, error: '未填 API Key' }); return; }
       listModels(lc, function (err, ids) {
         if (err) { sendResponse({ ok: false, error: err }); return; }
         sendResponse({ ok: true, models: ids });
@@ -811,7 +866,6 @@
       fetchWithTimeout: fetchWithTimeout,
       TIMEOUTS: TIMEOUTS,
       keyOptionalEndpoint: keyOptionalEndpoint,
-      insecureRemoteEndpoint: insecureRemoteEndpoint,
       modelConfigProblem: modelConfigProblem,
       listModels: listModels,
       callModel: callModel

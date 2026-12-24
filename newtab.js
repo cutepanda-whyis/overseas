@@ -32,7 +32,7 @@
 
     var EXT_KEY = 'extSearchConfig';
     var BING_LOGO_SRC = '';
-    var extCfg = { engine: 'bing', suggest: 'bing', douyinNoLogin: false };
+    var extCfg = { engine: 'bing', suggest: 'bing' };
 
     function eng(which) {
       var id = which === 'suggest' ? extCfg.suggest : extCfg.engine;
@@ -291,7 +291,7 @@
       if (!q) { input.focus(); return; }
       var e = eng('engine');
       var cat = e.categories[currentCat] ? currentCat : catKeys(e)[0];
-      var suffix = typeof e.suffix === 'function' ? e.suffix(cat, extCfg) : (e.suffix || '');
+      var suffix = typeof e.suffix === 'function' ? e.suffix(cat) : (e.suffix || '');
       location.href = searchBase() + encodeURIComponent(q) + suffix;
     }
 
@@ -630,7 +630,7 @@
     // 译文出现后再次回车 = 确认搜索：搜索用户原本输入的词，
     // 不把译文当作默认查询词；译文只有被主动点击/选中时才上屏。
     function confirmSearch() {
-      // 统一走 searchWord：引擎的 suffix（AI抖音的 pd/in_tfs）不会在这里漏掉
+      // 统一走 searchWord：引擎的 suffix（AI抖音的 pd 分类参数）不会在这里漏掉
       searchWord(input.value.trim());
     }
 
@@ -736,7 +736,7 @@
       var to = setTimeout(function () { if (ctrl) ctrl.abort(); }, 2600);
       var engine = eng('suggest');
       if (!engine.suggest) engine = ENGINES.bing;   // 该服务没配联想能力时兜底 Bing
-      var req = engine.suggest.build(word, extCfg);
+      var req = engine.suggest.build(word);
       var opts = ctrl ? { signal: ctrl.signal } : {};
       if (req.method) opts.method = req.method;
       if (req.headers) opts.headers = req.headers;
@@ -782,9 +782,18 @@
       for (var n = 0; n < rows.length; n++) {
         if (!rows[n].classList.contains('tr-sug')) { normalRow = rows[n]; break; }
       }
-      var pad = 12;
-      var tagH = tag ? tag.offsetHeight : 0;
-      var trTagH = trTag ? trTag.offsetHeight + (parseFloat(getComputedStyle(trTag).marginBottom) || 0) : 0;
+      // 容器内边距/边框、来源行的上下外边距都从实际样式读取：
+      // 各主题换 --ui-sug-* 令牌时这里自动跟随，不写死数字
+      var cs = getComputedStyle(sug);
+      var pad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) +
+                (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+      function outerH(el) {
+        if (!el) return 0;
+        var st = getComputedStyle(el);
+        return el.offsetHeight + (parseFloat(st.marginTop) || 0) + (parseFloat(st.marginBottom) || 0);
+      }
+      var tagH = outerH(tag);
+      var trTagH = outerH(trTag);
       var trH = trRow ? trRow.offsetHeight : 0;
       var itemH = (normalRow ? normalRow.offsetHeight : rows[0].offsetHeight) || 34;
 
@@ -1314,7 +1323,7 @@
 
       var FOLDER_TITLE = 'Tab-Bookmark';
       var started = false;     // 首次进入时才创建/读取书签目录
-      var hiddenCfg = false;   // 设置里隐藏快捷方式时，不建目录、不响应书签事件
+      var enabledCfg = false;  // 设置里开启快捷方式后，才建目录、读取并响应书签事件
       var MARK = '#__tabbm__=';
       var bm = (window.chrome && chrome.bookmarks) ? chrome.bookmarks : null;
       var folderId = null;
@@ -1461,7 +1470,7 @@
 
       // ---------- 读取与渲染 ----------
       function reload() {
-        if (hiddenCfg) return;   // 隐藏状态下不创建目录，也不渲染
+        if (!enabledCfg) return; // 关闭状态下不创建目录，也不渲染
         if (!folderId) { ensureFolder(function (ok) { if (ok) reload(); }); return; }
         bm.getChildren(folderId, function (nodes) {
           list = [];
@@ -1671,6 +1680,10 @@
           b.type = 'button';
           b.textContent = row[0];
           if (row[1] === 'delete') b.className = 'danger';
+          // 首项没有上一项、末项没有下一项：置灰不可点，不让用户点了没反应
+          if ((row[1] === 'up' && idx === 0) || (row[1] === 'down' && idx === list.length - 1)) {
+            b.disabled = true;
+          }
           b.addEventListener('click', function (e) {
             e.stopPropagation();
             menu.hidden = true;
@@ -1903,17 +1916,18 @@
         ensureFolder(function (ok) { if (ok) reload(); });
       }
 
-      // 隐藏时不创建 Tab-Bookmark 目录，避免用户从未使用却被写入书签
+      // 默认关闭：未开启前不创建 Tab-Bookmark 目录，避免用户从未使用却被写入书签。
+      // 首次开启时才 ensureFolder 创建目录并读取；关闭时只收起，不删除已有书签。
       try {
         chrome.storage.local.get([EXT_KEY], function (res) {
           void chrome.runtime.lastError;
-          hiddenCfg = !!(res && res[EXT_KEY] && res[EXT_KEY].hideShortcuts);
-          if (!hiddenCfg) startShortcuts();
+          enabledCfg = !!(res && res[EXT_KEY] && res[EXT_KEY].showShortcuts);
+          if (enabledCfg) startShortcuts();
         });
         chrome.storage.onChanged.addListener(function (ch, area) {
           if (area !== 'local' || !ch[EXT_KEY]) return;
-          hiddenCfg = !!(ch[EXT_KEY].newValue && ch[EXT_KEY].newValue.hideShortcuts);
-          if (hiddenCfg) {
+          enabledCfg = !!(ch[EXT_KEY].newValue && ch[EXT_KEY].newValue.showShortcuts);
+          if (!enabledCfg) {
             var m = document.getElementById('shortcut-menu');
             if (m) m.hidden = true;
           } else {
@@ -1921,7 +1935,7 @@
           }
         });
       } catch (e) {
-        startShortcuts(); // 读不到配置时按默认显示处理
+        // 读不到配置时按默认关闭处理，不创建目录
       }
     })();
   
@@ -1932,9 +1946,8 @@
     extCfg.engine = SEARCH_IDS.indexOf(c.newtabEngine) >= 0 ? c.newtabEngine : SEARCH_IDS[0];
     extCfg.suggest = SUGGEST_IDS.indexOf(c.newtabSuggest) >= 0 ? c.newtabSuggest : SUGGEST_IDS[0];
     if (!eng('suggest').suggest) extCfg.suggest = 'bing';   // AI抖音无联想接口，避免旧配置落到空实现
-    extCfg.douyinNoLogin = !!c.douyinNoLogin;
-    document.body.classList.toggle('hide-shortcuts', !!c.hideShortcuts);
-    if (c.hideShortcuts) {
+    document.body.classList.toggle('hide-shortcuts', !c.showShortcuts);
+    if (!c.showShortcuts) {
       var sm = document.getElementById('shortcut-menu');
       if (sm) sm.hidden = true;
     }

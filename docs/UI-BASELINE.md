@@ -2,6 +2,7 @@
 
 > 2026-12-03 由用户更正设定。此前会话中的「WinUI3 风格」等表述统一以本文档为准。
 > 所有新界面、新组件、新样式必须遵循本基准；修改现有界面时顺带校准令牌。
+> 外观默认 Auto（按浏览器自动匹配到 Fluent / Chrome / Acorn / Immersive Live），也可手动指定 Fluent / Chrome / Acorn / Immersive Live；规则见 §5.6。
 
 ## 权威参考
 
@@ -103,11 +104,13 @@
   左边界混用 16 / 14 / 12 是最常见的"看着不齐"来源。
 - **输入框用 WinUI 的「白底 + 结构线」**：底色接近白（不是灰块），边框 1px `#d6d6d6`，
   **底部 1px 加深到 `#8a8a8a`**。这条底线是 WinUI 输入框的识别特征，缺了会显得漂浮、发灰。
-- **下拉框去掉浏览器原生三角**：`appearance: none` + 12px chevron 背景图，暗色另备一份（描边色换 `#cfcfcf`）。
+- **下拉框是自定义组件 `ui-select`**（2026-12-22）：原生 `<select>` 由 `ui-select.js` 增强为「触发器 + 弹出 listbox」，不再用 `appearance: none` + 背景图应付；触发器与输入框共用字段令牌，菜单与选项由 `--ui-select-*` 令牌描述，四套主题各自覆写（见 §5.6「自定义下拉」）。
 - **复选框自绘**：20px 方框、圆角 4、2px 勾。不用 `accent-color`——原生勾偏肥，方块比例也不对。
-- **侧栏选中态**：accent-soft 填充 + 左侧 3px 指示条（圆角 2），指示条与文字间距 8。
+- **顶栏导航选中态**：accent-soft 填充 + accent 文字 + 1px `accent-soft-2` 描边，圆角矩形（Fluent：容器 8px、条目 6px、项高 30，与搜索分类条 `.cat-bar` 同形），不加指示条；图标用 16px 描边。
 - **开关**：40×20 胶囊 + 12px 圆钮，选中填充 accent。
 - **数字输入框宽 96px**（不是 140）：一两位数字配一个半宽的框，看起来像"没做完的输入框"。
+  设置行里的数字框用 `.row-ctl > input[type="number"] { align-self: flex-end; }` 靠右对齐到控件列末端，
+  右侧与同列其它输入框齐平，不悬在 220–340px 控件列的左端。
 - **可枚举的字段用 `select`，不要用 `datalist`。** Chrome 的 `<input list>` 会按输入框现值**过滤**候选——模型名这类长字符串会把列表滤到只剩一条，看起来像"没拉全"；它右侧的箭头由浏览器绘制，改不了，和本页 `select` 的 chevron 不是一套。确需手填时在 `select` 末尾放「自定义…」，选中后显示文本框。
 - **输入框 + 次要按钮同一行**（`.field-row`）：`display:flex; gap:8px`，输入框 `flex:1; min-width:0`，按钮 `flex:none` 且高度与输入框同为 32。按钮文字用动词（「获取列表」），不要用「…」之外的符号。
 
@@ -172,7 +175,6 @@
 
 - 开关轨道 40×20、滑块 12、轨道圆角 10；
 - 头像 56 / 圆角 12 / 内部图标 32；
-- 侧栏选中指示条（3×16 / 3×20 与其 -8 / -10 居中偏移）；
 - 分段控件内部（padding 3、gap 2、按钮 4px 16px）；
 - 底线输入框的微内边距（4px 2px / 6px 2px）与 focus 补边框的 padding 补偿。
 
@@ -183,6 +185,9 @@
 **测试**：`样式令牌：所有界面只引用 ui-tokens.css` 检查四件事——
 四个界面都引入了令牌、设置类页面不再自带 `:root`、
 页面引用的每个 `--ui-*` 都已在令牌文件里定义（拼错会直接失败）、字号与行高不写死。
+
+令牌的默认值属于 Fluent 风格。Chrome / Acorn 两种可选风格通过 `themes.css` 在同一组令牌上做
+局部覆盖，见 §5.6——组件仍然只引用令牌，不新增按风格分支的组件样式表。
 
 ### 5.3 按钮与操作归属（v5.19.41）
 
@@ -251,6 +256,647 @@
 - 波形条本身的颜色（`--c` 内联在 20 个 `<i>` 上）属于品牌动效，两套主题共用同一渐变；
   它在浅色胶囊上仍可辨（青→蓝，2px 宽），不需要为浅色另调一版。
 
+### 5.6 外观风格：Auto / Fluent / Chrome / Acorn / Immersive Live（v1.9.0）
+
+**四种具体风格，名字固定为 `Fluent`、`Chrome`、`Acorn`、`Immersive Live`**（卡片上方是简单特征介绍，下方是 Logo +「依据 … 设计语言」署名）；偏好默认 `Auto`（自动），
+按浏览器匹配到具体风格。`Fluent` 即本基准前五节定义的 Fluent Design 2 + WinUI 3；
+`Chrome` 对应 Chrome 桌面浏览器的 Chrome Refresh 2023，`Acorn` 对应 Firefox 新版的 Acorn 设计系统，
+`Immersive Live`（中文名「沉浸光感」）对应华为鸿蒙 HarmonyOS 7（API 26）的沉浸光感 / Spatial UI。
+
+**Auto 匹配规则**（`theme.js` 的 `AUTO_MATCH`）：
+
+| 浏览器 | 引擎 | 匹配风格 |
+|---|---|---|
+| 华为鸿蒙浏览器（HarmonyOS / OpenHarmony） | `harmony`（UA 含 `HuaweiBrowser/`、`ArkWeb/`、`HarmonyOS` 或 `OpenHarmony`，或 UA-CH 品牌含 Huawei / Harmony） | Immersive Live |
+| Microsoft Edge | `edge`（UA 的 `Edg/` 或 UA-CH 品牌含 Microsoft Edge） | Fluent |
+| 其他 Chromium / Blink 浏览器 | `blink`（`Chrome/`、`Chromium/`、UA-CH 有品牌） | Chrome |
+| Firefox（Gecko） | `gecko`（`Firefox/` 或 `Gecko/` 且非 Chromium） | Acorn |
+| Ladybird（LibWeb） | `ladybird`（UA 含 `Ladybird/`，优先于其兼容串 `AppleWebKit/` + `Chrome/`） | Fluent（同默认回退） |
+| 无法识别 | `unknown` | Fluent（`AUTO_FALLBACK`） |
+
+**鸿蒙 PC 浏览器实测 UA**（2026-12 查华为消费者官网与鸿蒙社区样例，UA 带华为标识）：
+`Mozilla/5.0 (PC; HarmonyOS 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36 ArkWeb/4.1.6.1 HuaweiBrowser/5.1.8.311`，
+OpenHarmony 7 的 PC 样例为 `(PC; OpenHarmony 7.0; ...) ... Chrome/144.0.0.0 ... ArkWeb/7.0.0.111 HuaweiBrowser/6.1.9.323`。
+它的 UA 同时含 `Chrome/`，所以 `detectEngine()` 把 `harmony` 判在通用 Blink 之前。
+旧 Windows 版华为浏览器的 `HBPC/` 不带鸿蒙标识，按普通 Blink 处理。
+Ladybird 是独立引擎 LibWeb，UA 为兼容带 `AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<版本> Safari/537.36` 尾巴，
+`detectEngine()` 因此在最前面判 `Ladybird/`；浏览器信息按 Ladybird / LibWeb 展示（不标成 Blink/Chrome），
+Auto 主题回退 Fluent。
+
+Gecko 的判断与映射已经写好并测试，但当前只发行 Chromium 扩展，界面上不显示这条规则，
+属于静默保留；将来发布 Firefox 版无需改主题逻辑。
+
+| 风格 | 取向 | 主要特征 |
+|---|---|---|
+| **Fluent**（默认） | Windows 11 / Edge | 既有令牌与组件，不做任何覆盖 |
+| **Chrome** | Chrome Refresh 2023（Material 3） | 白/浅蓝底、`#1a73e8` 强调色、胶囊形搜索框与分类条、圆形语音按钮与圆形快捷方式图标、胶囊高亮的联想菜单、Google Sans / Roboto 字体栈；深色为 `#202124` 底、`#8ab4f8` 强调色 |
+| **Acorn** | Firefox 新版（Project Nova / Acorn） | 暖白底叠烟紫与暖橙光晕、`#7a3fe0` 强调色、18px 大圆角搜索框、胶囊分类与渐变选中态、圆角方形快捷方式图标、保留左侧竖线的联想菜单、Mozilla Text / Inter 字体栈；深色为 `#1b1420` 底、`#c4a1ff` 强调色 |
+| **Immersive Live**（Auto 匹配鸿蒙浏览器） | 华为鸿蒙 HarmonyOS 7 沉浸光感（Immersive Light / Spatial UI） | 通透毛玻璃材质 + 边缘高光 + 柔光反馈；宇宙蓝 `#0a59f7` 强调色、冷白蓝底叠青蓝与紫蓝光晕；悬浮胶囊分类条、胶囊搜索框（`backdrop-filter`、蓝光晕、聚焦光环）、渐变蓝选中胶囊、连续圆角玻璃快捷方式图标、玻璃下拉与弹窗、圆角玻璃设置卡片、胶囊按钮；深色为 `#071224` 深空底叠蓝紫光晕、`#5291ff` 强调色；HarmonyOS Sans 字体栈；新标签页背景带 24s 缓慢流光（`prefers-reduced-motion` 停用） |
+
+**Immersive Live 依据**：华为开发者文档《沉浸光感》设计指南与最佳实践（HarmonyOS 7 / API 26）。
+核心视觉语言是「背景模糊 + 透光 + 边缘高光」的玻璃材质与光晕/折射/流光反馈，
+材质按厚度分 ULTRA_THIN → ULTRA_THICK 五档，交互带按压柔光；设计指南同时给出深色示范渐变
+`#06152B → #1A3E8F → #6C93EA → #E8F0FF`、卡片 `borderRadius 16`、悬浮胶囊导航等参考。
+落到本扩展：搜索框用薄档玻璃、下拉与菜单更厚、弹窗最厚；不引入大面积常驻粒子动画（功耗），
+只保留背景极缓慢的流光与悬停/聚焦柔光。
+
+**范围**：新标签页、设置页、弹窗、麦克风授权页。Bing 结果页的 Prism 卡片
+（`prism-content.css`）对齐 Bing 原生卡片，不属于主题范围；Bing 页内的搜索框与结果区同样不改。
+
+**实现契约**
+
+- `theme.js` 在每个界面的 `<head>` 末尾同步加载（在 `themes.css` 之后、`<body>` 之前），
+  首帧先按 `localStorage['overseas.theme']` 同步解析并写 `<html data-ui-theme="…">`，再读
+  `chrome.storage.local` 的 `appearanceConfig.theme` 校正；监听 `storage.onChanged`，
+  让已打开的所有扩展页面即时切换。存储里与缓存里保存的是**偏好**（`auto` / 具体风格 id），
+  `<html data-ui-theme>` 上写的永远是具体风格 id（解析后的结果），不会出现 `auto`。
+- `themes.css` 只在 `html[data-ui-theme="chrome"]`、`"acorn"` 与 `"immersive"` 下覆盖：
+  同一组令牌（新标签页的 `--font-ui` / `--bg` / `--surface*` / `--accent*` / `--radius*` /
+  `--tile-*` 与设置页的 `--ui-*`），再加少量组件几何规则。**Fluent 不写覆盖块**，
+  默认外观必须保持原样。Immersive Live 的毛玻璃依赖 backdrop-filter，卡片/下拉/弹窗必须
+  同时有半透明背景与边缘高光（`inset 0 1px 0`），否则会退化成普通浅色块。
+- 每个风格都要提供浅色与深色两套令牌，颜色随 `prefers-color-scheme` 切换。
+- **共享样式里的规则要限定作用域**：设置页表单规则用 `.wrap` 前缀，弹窗按钮用 `.foot .btn`，
+  不允许出现裸 `input`、裸 `button` 选择器，否则会命中新标签页搜索框等组件。
+- **单一元数据来源**：`theme.js` 的 `THEMES` 是风格注册表，每项含 `id`、`name`、`desc`、
+  `design`（官方设计体系全名）、`brand`（署名品牌色）、`logo`（内联品牌 SVG）；
+  `OPTIONS` / `IDS` / `PREFERENCES` 都由它派生。
+  设置页「外观」的卡片（含 Auto）由 `prism-options.js` 的 `renderThemeOptions()` 按 `OPTIONS` 生成，
+  HTML 只有一个 `#themeGrid` 容器。
+- **卡片结构（v1.9.0 定）**：预览示意 → 风格名 → 一句简单特征介绍（`desc`）→ 署名行。
+  署名行复用搜索结果页「Logo + 由 … 提供 … 支持」的模式：左侧 14px 品牌 Logo，右侧
+  `依据 <b>官方体系名</b> 设计语言`；层级也对齐搜索页——上方介绍 14px / 20px 正文色（`--ui-text-2`），
+  署名 12px / 16px 弱化色（`--ui-text-3`），不能与介绍同字号。品牌名 600 字重，颜色与搜索结果页来源行
+  对齐、取注册表 `brand`：Fluent `#0078D4`；Chrome 用 Gemini 时代的 Google 炫彩渐变
+  `linear-gradient(90deg, #4285F4, #A142F4, #EA4335, #F9AB00, #34A853)`（`background-clip: text`，
+  与搜索页翻译来源的渐变品牌字同一做法）；Acorn 用 Firefox/Acorn Design System 的紫色 `#7844F0`；
+  Immersive Live `#CF0A2C`。`brand` 以 `linear-gradient(` 开头时走渐变分支，其余按纯色 `color`。
+  **若体系全名本身含「设计 / Design」则去掉「设计语言」后缀**
+  （如 `Material Design 3` → `依据 Material Design 3`）。规则集中在 `theme.js` 的 `designSuffix()`，
+  不要写死在模板里。Auto 没有署名行。
+- **新增风格** = ① `theme.js` 的 `THEMES` 加一项（`id` / `name` / `desc` / `design` / `brand` / `logo`）；
+  ② `themes.css` 加 `html[data-ui-theme="<id>"]` 的令牌与组件覆盖块，以及
+  `.theme-preview-<id>` 预览样式（预览结构为 `.tp-bar > i × 3` + `.tp-search`）；
+  ③ 需要参与自动匹配时在 `AUTO_MATCH` 加引擎映射（并在 `AUTO_FALLBACK` 之外确认有命中）。
+  不写页面副本、不改设置页 HTML，也不要在 `prism-options.js` 里另存名称表。
+- **入口**：设置页顶级项「外观」（位于「新标签页」之后），五张单选卡片
+  （Auto / Fluent / Chrome / Acorn / Immersive Live，三列网格，窄屏两列 / 单列），
+  点击即应用并写入 `appearanceConfig`，不需要保存按钮。页面**不设切换状态行**，不要出现「已切换为 …」之类的
+  提示；Auto 当前解析到的具体风格写在 **Auto 卡片内部**底行（`#themeAutoMatch`，复用`.theme-base` 的位置与
+  12px 字号：10px 品牌色小圆点 + `当前匹配 <b>Chrome</b>`，风格名取 `resolve('auto')` 对应条目的 `name` 与 `brand`）。
+  切换保存失败用页面底部浮层 `setUaStatus('保存失败，请重试。', true)` 反馈。工具栏弹窗不放风格选择器
+  （弹窗只放能当场拨动的开关）。
+
+**文案**：风格名称只用 `Auto`、`Fluent`、`Chrome`、`Acorn`、`Immersive Live`；Auto 说明固定为
+「依据浏览器特征自动匹配。」。四种风格上方介绍只写官方视觉特征、不用冒号：
+Fluent `Mica 材质、圆角与强调色。`、Chrome `Material You 配色、圆角与胶囊控件。`、
+Acorn `暖光渐变、圆角与烟紫配色。`、Immersive Live `通透材质、光晕与悬浮组件。`。
+下方署名行统一为 `依据 {官方设计体系名} 设计语言`：
+`Microsoft Fluent 2`、`Material Design 3`（全名含 Design，省略设计语言后缀）、
+`Firefox Project Nova`、`HarmonyOS 7 沉浸光感`。只描述当前样子，
+不写新增 / 不再 / 旧版之类的改动痕迹。
+
+**标识与声明**：外观页卡片上的厂商 Logo 与设计体系名称只说明风格参考来源。`#themeNotice` 默认 `hidden`，
+**仅在用户选中风格后**才出现，显示在卡片网格下方（`#themeNotice` 距网格 `var(--ui-gap-card)`、左右 `2px`）；文案用当前选中
+风格的 `design` + `designSuffix()` 变量拼成——「『依据 <design> 设计语言』仅说明界面参考了对应的公开设计体系；
+风格名称与标识归各自权利人所有，不代表授权、认证、合作或背书。」（Auto 取 `resolve()` 后的实际风格；
+不写省略号）。`THIRD-PARTY-NOTICES.md` 第三节同步列出 Microsoft Fluent 2 / Material Design 3 /
+Firefox Project Nova / HarmonyOS 7 沉浸光感 与对应权利人（Microsoft / Google / Mozilla / 华为）。
+新增或调整风格卡时不得删掉这行声明；界面上不要写「官方」「认证」「合作」等暗示背书关系的表述。
+
+**测试**：`tests/prism-test.js` 的 5 条外观风格断言——`theme.js` 注册表、浏览器自动匹配
+（HarmonyOS / Edge / Blink / Gecko / 未知）与首帧/实时切换、`themes.css` 只覆盖 Chrome / Acorn / Immersive Live
+且覆盖完整、四个界面都在首帧前引入、设置页卡片由注册表生成与存储逻辑、
+各风格的组件令牌符合上表规格且页面样式只消费令牌。
+
+#### 组件令牌与各体系规格（v1.9.0 补）
+
+设置页与弹窗的几何（开关、按钮、输入框、卡片、设置行、导航）**不写在页面样式里**，而是集中在
+`ui-tokens.css` 的「组件令牌」段（Fluent 默认值），`themes.css` 在每个风格里覆写这些令牌；
+少数无法用数值表达的语言特征（Chrome 卡片无描边、Acorn 导航下划线、Immersive 玻璃与渐变）再写结构规则。
+页面样式只消费令牌——新增风格或调整某套风格的组件尺寸，都不改 `prism-options.html` / `prism-popup.html`。
+
+| 组件 | Fluent（默认，WinUI 3） | Chrome（Chromium `cr_*` 源码） | Acorn（Firefox tokens / `moz-toggle`） | Immersive Live（HarmonyOS 指南） |
+|---|---|---|---|---|
+| 开关 | 40×20 轨道，12 滑块，圆心距边 9 | 26×16 轨道 1px 边 `#747775`、滑块 8→12；悬停 20px 圆形涟漪，按下滑块放大 10 / 14，选中悬停滑块换 primary-container | 32×16 轨道 1px 边、滑块 12；底色 13% → 悬停 17% → 按下 30%，选中悬停 `accent-hover`、按下 -20% 黑 | 32×22 轨道（圆角 11），滑块 18，圆心距边 11 |
+| 按钮 | 高 32 / 圆角 4 / 字重 400；悬停 `surface-muted`，按下 `surface-press` | 高 36 / 最小宽 5.14em / 圆角 100 / 字重 500；次要透明底 + tonal 描边 `#a8c7fa`（深 `#047db7`）+ 主色字，主按钮填充；悬停叠 8% 状态层、按下 12% | 高 32 / 圆角 4 / 字重 600 / 无描边；次要 13% 底 → 悬停 17% → 按下 30%，主按钮纯色（悬停 -10% 黑 / 按下 -20% 黑） | 高 36 / 圆角 18 / 字重 500；玻璃次要 + 渐变主按钮；按下底色加深 / 叠加 |
+| 输入 | 高 32 / 圆角 4，1px 边 + 底线加深 | 高 36 / 上圆角 8（cr-input filled）：`#e1e3e1` 填充底 + 1px 底线 `#747775`；悬停叠 8% 状态层；聚焦 2px 主色底线（深色 `#444746` / `#8e918f`） | 高 32 / 圆角 4，1px 边；聚焦 2px 主色实线环 | 高 36 / 圆角 18（文本输入 20vp），玻璃 |
+| 卡片 | 圆角 8，无阴影 | 圆角 8 + elevation-2，无描边 | 圆角 8 + 10% 描边 + level-2 阴影，悬浮 level-4 | 圆角 16，玻璃 + 边缘高光 |
+| 设置行 | 1px 分隔线，行内边距 12 / 0，行块间隙 0 | 无分隔线，行高 ≥64，内边距 12 / 12，行块间隙 4，悬浮 8% 圆角 8 | 无分隔线，行高 ≥48，内边距 8 / 12，行块间隙 4，悬浮 8% 圆角 4 | 无分隔线，行高 ≥64，内边距 10 / 13，行块间隙 8，悬浮圆角矩形 16（与卡片同层级；浅色主题蓝 8%，深色白 10%） |
+| 导航选中 | accent-soft 底 + accent 字 + 1px accent-soft-2 线；容器 8 / 项 6 圆角（与搜索分类条同形） | primary container `#d3e3fd` 底 + `#041e49` 字（深色 `#0842a0` / `#d3e3fd`） | 透明底 + 2px accent 下指示条 + accent 字 | 蓝渐变胶囊 + 白字 + 光晕 |
+| 卡片图标 | 32 / 圆角 10 | 40 / 圆角 8 | 32 / 圆角 8 | 32 / 圆角 12 |
+
+**来源**（2026-12-21 复核；2026-12-22 增补交互状态与填充式输入）：
+- Chromium WebUI（2026-12-22 读取）：`ui/webui/resources/cr_elements/cr_shared_vars.css`
+  （`--cr-disabled-opacity: .38`、`--cr-hover-background-color` 8%、`--cr-active-background-color` 12%、
+  `--cr-elevation-2`、`--cr-fallback-color-tonal-outline`、深色 `primary-container` / `on-primary`）、
+  `cr_button/cr_button.css`（`min-width: 5.14em`、`height: 36px`、`border-radius: 100px`、`font-weight: 500`、
+  悬停 / 按下状态层、焦点 `outline: 2px solid` + `offset: 2px`）、
+  `cr_toggle/cr_toggle.css`（bar 26×16、knob 8 / 12、`:active` 10 / 14、hover `20px` 涟漪、
+  checked hover `primary-container`）、
+  `cr_input/cr_input_style_lit.css`（filled：`surface-variant` 底、`8px 8px 0 0`、1px `outline` 底线、
+  悬停 8% 层、聚焦 2px 主色 `#underline`、`.stroked` 变体 8px 圆角）。
+- Fluent UI React v9（2026-12-22 读取）：`react-components/react-button/.../useButtonStyles.styles.ts`
+  （次要按钮 1px `colorNeutralStroke1`、悬停 / 按下底色令牌、`fontWeightSemibold`、`borderRadiusMedium`、
+  内嵌焦点指示）；`react-switch/.../useSwitchStyles.styles.ts`（track 40×20、2px 间隙、thumb 18、
+  hover / pressed 令牌）。本项目 Fluent 基线以 WinUI 3 为准（开关 40×20 / 12、按钮字重 400）。
+- Mozilla Firefox 设计令牌（2026-12-22 读取 `mozilla/gecko-dev`）：`tokens-platform.css`
+  （`--button-background-color` 13% currentColor、hover 17%、active 30%；`--color-accent-primary-hover`
+  黑 10%、active 黑 20%；`--border-color-interactive` 15% + `--color-gray-60 #8f8f9d`）、
+  `tokens-shared.css`（`--button-border-color: transparent`、`--button-font-weight: 600`（`--font-weight-bold`）、
+  `--button-min-height: 32px`、`--button-opacity-disabled: 0.5`、`--focus-outline: 2px solid accent`、
+  `offset: 2px`、`--box-shadow-card` level-2、`--box-shadow-card-hover` level-4）、
+  `moz-toggle.css`（32×16、未选底 `button-background-color`、hover / active 加深、禁用 0.4）。
+- HarmonyOS Design（2026-12-22 检索）：《圆角参数》（开关 10vp、按钮 20 / 14vp、卡片 16vp、文本框 20vp）、
+  《列表》（最小高 66 / 76vp、文字 19fp Medium / 15fp Regular、点击叠加 10% `#FFFFFF`、不可用 40%）、
+  《按钮》（强调 / 普通 / 文字按钮多态、禁用仅文本 40%）。
+- Chrome：Chromium `ui/webui/resources/cr_elements/` —— `cr_shared_vars.css`（`--cr-button-height: 36px`、
+  `--cr-section-min-height` 48 / two-line 64 / padding 20 / vertical 12、`--cr-card-border-radius: 8px`、
+  `--cr-elevation-*`）、`cr_button.css`（`border-radius: 100px`、`font-weight: 500`、`padding: 8px 16px`）、
+  `cr_toggle.css`（bar 26×16、knob 8/12/14、圆心距边 8px、1px 边）、`cr_url_list_item.html`（刷新后行高 48、
+  图标容器 40×40 圆角 8）。M3 outlined 输入框圆角 4。
+- Acorn：`toolkit/themes/shared/design-system/tokens-shared.css`（`--size-item-large: 32px`、
+  `--border-radius-small/medium: 4/8px`、`--button-min-height: 32px`、`--button-border-radius: 4px`、
+  `--input-text-min-height: 32px`、`--border-color-card`、`--box-shadow-card` = level-2）、
+  `toolkit/content/widgets/moz-toggle/moz-toggle.css`（32×16、1px 边、12 滑块、位移 16px）。
+- Immersive Live：华为《开关》（滑块 18vp、宽距 12 / 窄距 2、圆角 11vp；关背景 #FFFFFF 40%）、
+  《列表》（开关列表最小高 66vp、双行设置 76vp、胶囊底板 #FFFFFF 15% 全圆角、点击 10% 叠加）、
+  《Rounded Corners》（卡片 16、按钮 20/14、文本输入 20、菜单 20）。浅色玻璃上 #FFFFFF 40% 不可见，
+  关闭态轨道改用同色系 `rgba(10, 40, 100, 0.20)`，滑块加投影。
+- Fluent：`ui-tokens.css` 既有默认值（WinUI 3 ToggleSwitch 40×20 / 12、Button 32 / 4、TextBox 32 / 4、Card 8）。
+
+**交互细节与开源参照（2026-12-22 复核）** —— 状态、字重、禁用以真实组件库为准，不凭印象：
+
+| 维度 | Fluent（WinUI 3 / Fluent UI v9） | Chrome（Chromium WebUI） | Acorn（Firefox 设计令牌） | Immersive Live（HarmonyOS） |
+|---|---|---|---|---|
+| 标题字重 `--ui-weight-heading` | 600 | 500（M3 Medium） | 600 | 500（HarmonyOS Medium） |
+| 按钮字重 `--ui-btn-weight` | 400 | 500 | 600 | 500 |
+| 禁用透明度 `--ui-disabled-opacity` | 0.4 | 0.38（`--cr-disabled-opacity`） | 0.5（`--button-opacity-disabled`） | 0.4（不可用元素 40%） |
+| 焦点环 | 2px 文本色，外偏 2 | 2px 主色，外偏 2 | 2px 主色实线，外偏 2（输入框也用实线环） | 2px 主色，外偏 2；输入框 3px 柔光环 |
+| 卡片悬浮 | 无 | 无（卡片不悬浮） | level-4 阴影（深色用深色档） | 无 |
+
+- **Chrome**：输入框按 `cr-input` **filled** 形态（`cr_input_style_lit.css`）——`surface-variant` 填充底、
+  `8px 8px 0 0` 上圆角、1px `outline` 底线、悬停叠加 8% 状态层、聚焦 2px 主色内嵌底线；`--ui-field-focus-ring`
+  为 `inset 0 -2px 0 0 var(--ui-accent)`。按钮描边取 `--cr-fallback-color-tonal-outline`（浅 `#a8c7fa` /
+  深 `#047db7`），最小宽 `5.14em`，悬停 8% / 按下 12% 状态层（`--cr-hover/active-background-color`）；
+  卡片阴影用 `--cr-elevation-2` 原值；导航深色容器用 `primary-container #0842a0 / #d3e3fd`，
+  深色主按钮文字用 `on-primary #062e6f`。开关按 `cr_toggle.css`：悬停 20px 圆形涟漪、按下滑块 10 / 14、
+  选中悬停滑块换 `primary-container`。自定义下拉的 chevron 换成 M3 填充三角（`.ui-select-chev-fill`）。
+- **Acorn**：按钮按 `moz-button` / `tokens-platform.css`——无描边、13% 底 → 悬停 17% → 按下 30%，
+  主按钮悬停 -10% 黑 / 按下 -20% 黑，字重 600，焦点 2px 主色实线。开关按 `moz-toggle.css` 补悬停 / 按下态；
+  卡片悬浮阴影改为 `--ui-card-shadow-hover` 令牌（light / dark 各一档，修掉深色仍用浅色阴影的问题）；
+  自定义下拉菜单用莫兹式细描边 + 4px 选项 + accent-soft 选中。
+- **Immersive Live**：标题用 Medium（500），不可用元素 40%，按钮按下叠加 / 加深（浅色次要 `rgba(255,255,255,.78)`、
+  深色 `rgba(255,255,255,.12)`，主按钮渐变各深一档），补 2px 主色焦点环；自定义下拉是玻璃浮层 + 胶囊选项 +
+  渐变选中胶囊，菜单带 30px 玻璃模糊，深浅色各一档背景与阴影。
+- **自定义下拉（`ui-select`）**：所有设置页 `<select>` 改用触发器 + listbox 浮层；触发器复用 `--ui-field-*`
+  （主题里与输入框同组），菜单/选项走 `--ui-select-*` 令牌。chevron 由组件 SVG 绘制（Fluent/Acorn/Immersive
+  描边、Chrome 填充三角），颜色继承 `--ui-text-2`；主题里不再有原生 `select` 的背景图规则。
+- **字重 / 禁用 / 按钮边框** 均收进令牌：`--ui-weight-heading`、`--ui-disabled-opacity`、`--ui-btn-min-w`、
+  `--ui-btn-border` / `--ui-btn-border-hover`；页面样式不再写死 600 或 `opacity: .5`。
+
+**触发式浮层（只有操作/满足条件后才出现）也要逐项过主题**（2026-12-22 补）：联想下拉与译文块、快捷菜单、
+快捷方式编辑弹窗、语音浮层、录音态麦克风、设置页提示弹窗等。已修过的点：
+
+- **联想行悬停**：Chrome 用 M3 中性 8% 状态层（不再用强调色淡底）；Acorn 用与设置行一致的
+  `--ui-row-hover-bg`；Fluent 保留左侧强调竖线 + `accent-soft`；Immersive 保留蓝渐变胶囊。
+  不可点的 `.tr-tag` / `.tag` 不响应悬停（`li:not(.tag):not(.tr-tag)`）。
+- **快捷菜单**：Chrome / Acorn 菜单项悬停同为中性；「删除」项在所有主题下都保持危险色文字 +
+  `color-mix(var(--danger) 12%)` 悬浮底（主题的强调色悬浮规则不能盖掉它，共享规则用
+  `html[data-ui-theme]:not([data-ui-theme="fluent"])` 提高特异性）。
+- **快捷方式编辑弹窗按钮**：基类消费 `--ui-btn-h / --ui-btn-radius / --ui-btn-pad-x / --ui-btn-weight`；
+  Chrome 用 tonal 描边文本按钮（悬停 8% / 按下 12%）+ 填充主按钮，Acorn 用无描边 13% 灰底 4px 圆角 +
+  纯色强调主按钮，Immersive 用玻璃胶囊 + 渐变主按钮（悬停 / 按下各深一档，深浅色成对）。
+- **录音态**：`.mic-btn.recording` 在各主题下都用 `--danger` 及其淡底，不被主题的常规麦克风底色覆盖。
+- **语音浮层**：Acorn 的波形改为紫→橙渐变，其余主题的蓝青渐变与各自强调色一致。
+- 旧译文卡片（`.translate-result` / `.tr-copy`）已不再是展示路径，主题里的死规则已删除。
+
+**自定义下拉（`ui-select`，2026-12-22）** —— 设置页 6 个 `<select>`（供应商、模型名称、Prism 抓取服务、搜索引擎、联想来源、识别服务）统一由 `ui-select.js` 渐进增强：
+
+- **原生 select 仍是唯一数据源**：隐藏的原生 select 留在 DOM 中（`.ui-select-native`），业务代码照旧读写 `$('id').value`、`fillSelect()`、监听 `change`；用户选择后组件写回 value 并派发 `change`，选项重建由 `MutationObserver` 与 `UISelect.sync()` 双保险同步。
+- **结构**：`.ui-select > (select.ui-select-native, .ui-select-trigger[role=combobox], ul.ui-select-menu[role=listbox] > li.ui-select-option[role=option])`；触发器带 `aria-haspopup` / `aria-expanded` / `aria-controls` / `aria-activedescendant`，关联的 `label` 点击转发到触发器。
+- **键盘与关闭**：Enter / Space / ↑↓ 打开，↑↓ / Home / End 移动，Enter / Space 选择，Esc 关闭并归还焦点，Tab 关闭继续；点击外部关闭；菜单空间不足自动向上翻转、右侧溢出右对齐；无选项时显示「暂无可选项」。
+- **触发器**：完全复用字段令牌 `--ui-field-h / -radius / -bg / -border / -border-strong / -focus-ring`，与输入框同高、同圆角、同聚焦环；themes.css 里各主题的字段规则同时匹配 `.wrap input` 与 `.wrap .ui-select-trigger`。触发器用 `div[role=combobox]` 而不是 `<button>`，避免命中主题里 `.wrap button` 的次要按钮规则。
+- **菜单 / 选项令牌**（`--ui-select-*` 在 ui-tokens.css 默认 Fluent，三主题在令牌块覆写）：
+
+| 令牌 | Fluent | Chrome | Acorn | Immersive |
+|---|---|---|---|---|
+| 菜单背景 / 描边 | `--ui-surface` / `--ui-stroke-strong` | `--ui-surface` / 透明 | `--ui-surface` / 12% 描边 | 白 80%（深色 `rgba(17,34,68,.78)`）+ 30px 模糊 |
+| `--ui-select-menu-radius` | 8px | 12px | 8px | 20px |
+| 菜单阴影 | 8/24 浮层 | `--cr-elevation-3` | level-4 浮层 | 蓝色投影 + 内高光 |
+| `--ui-select-option-h` | 34px | 36px | 32px | 40px |
+| `--ui-select-option-radius` | 4px | 999px（胶囊） | 4px | 999px（胶囊） |
+| 悬停底 | `--ui-surface-muted` | 中性 8% | `--ui-row-hover-bg` | 主题蓝 8% / 深色白 10% |
+| 选中底 / 文字 | `--ui-surface-muted` / 主文字 600 | `primary-container` / `on-container` | `accent-soft` / accent | 蓝渐变 / 白字 500 |
+| 对勾 | accent | on-container | accent | 白 |
+
+- **chevron**：组件 SVG 双 path——描边 chevron 为默认，Chrome 用 `.ui-select-chev-stroke` / `.ui-select-chev-fill` 切换成 M3 填充三角；颜色继承 `--ui-text-2`，深浅自动适配。
+- **动效**：菜单打开 0.14s 淡入 + 4px 位移，chevron 旋转 180°；`prefers-reduced-motion` 下停用。
+- **测试**：新增 5f 组断言——引入顺序、令牌默认值与三主题覆写、触发器字段令牌、菜单/选项令牌、ARIA、键盘、change 写回、业务脚本同步调用。
+
+**约束**：页面样式禁止再写死开关 / 按钮 / 输入框 / 卡片 / 导航的字面几何；需要新几何时先加组件令牌，
+再在风格块里覆写。弹窗与设置页共用同一套令牌（同一份 `.toggle` 实现）。
+**浅色里写死的颜色必须在深色块里成对覆盖**：任何风格规则只要用了字面颜色（如沉浸的玻璃白底
+`rgba(255,255,255,.66)`），深色块里就必须给出对应深色值；否则深色下会出现浅底浅字。
+2026-12-22 补：沉浸深色的次要按钮与输入框、Acorn 深色的卡片阴影都属于这一类。
+开关滑块按「圆心到轨道边的距离（`--ui-switch-edge`）」定位，不写 `translateX` 固定位移，
+这样不同轨道宽度、不同滑块直径（Chrome 8→12）共用一套定位公式。
+
+**全局统一：卡片 / 行 / 字段体系（2026-12-22 补）** —— 组件令牌必须贯穿所有界面，不能只在设置页生效：
+
+- **卡片**：`.card`（设置页）、`.top-card`（工具栏弹窗）、`.theme-card`（外观选择卡）
+  共用 `--ui-card-radius` 与 `--ui-card-shadow`。Chrome 的无描边规则、Acorn 的 10% 描边规则、Immersive 的玻璃规则
+  都把这几个选择器列在一起；外观选择卡选中态 `box-shadow: 0 0 0 1px var(--ui-accent), var(--ui-card-shadow)`，
+  保留卡片自身投影。嵌套块 `.edge-result` 也用 `--ui-card-radius`，不再比外层卡片更圆。
+- **旧的 `--ui-radius-card` / `--ui-radius-control` / `--ui-control-h` 不再用于卡片、按钮、输入框、开关**：
+  它们只是新标签页体系与内联小元素（`code`、复制图标按钮）的默认值。Chrome / Acorn / Immersive 的这组旧令牌
+  比组件令牌更圆，用错就会在切换主题时留下「上一套风格」的样子。
+- **行**：弹窗设置行与设置页同一套 `--ui-row-*`（行高、内边距、分隔线、悬浮底色/圆角、名称字重）。
+  新增 `--ui-row-gutter`（Fluent 0px，其余 8px）：卡片左右先留 gutter，行块内边距相应扣减，
+  文字起点不变而悬浮底色内嵌在卡片里，圆角才不会被卡片边裁掉。行块之间的节奏由 `--ui-row-gap`
+  （Fluent 0px，Chrome / Acorn 4px，Immersive 8px）与统一块间距给出，详见 §5.8。弹窗页头 `.head`、行间分隔线，
+  以及子块 `.sub-block`、关于页键值行 `.kv` 统一用 `--ui-row-divider`（`none` 时就是无横线）。
+- **授权页**：卡片走卡片令牌；「允许麦克风」是主按钮（`class="primary"`），高度、圆角、字重走 `--ui-btn-*`，
+  深浅色不再单独写媒体查询。
+- **新标签页**：多语言搜索开关 `.lang-switch` 用 `--ui-switch-*`（与设置页、弹窗同一个规格）；
+  快捷方式编辑弹窗的输入框在非 Fluent 风格改用 `--ui-field-*`（字段令牌）并去掉分区线。
+- **主按钮文字用 `--ui-on-accent`，不要写死 `#ffffff`**：Acorn 深色强调色是亮紫 `#c4a1ff`，白字对比不足。
+  深色块的 `button.primary:hover` 也要写，否则会被 `.card button:hover` 的次要按钮悬浮规则盖掉。
+
+### 5.7 功能预览图（v1.9.0）
+
+外观风格卡里的「微型界面示意」延伸到其它适合的功能卡片，用来一句话说清「开启后会看到什么」。
+**是同一设计语言，不是复制模板**：每张预览按功能单独构图，不共用外观卡片的 `.theme-preview`
+结构，也不在所有卡片上铺开。
+
+- **放在哪**：作为卡片顶部的**封面**（`.card.has-preview` → `.feature-preview` → `.card-body`），
+  与外观风格卡「预览在上、内容在下」的结构一致。目前五处：
+  - Prism →「基础选项」：搜索结果页顶部概览卡（搜索条 + 带 Prism 标识的要点卡 + 下方结果行）。
+  - 新标签页 →「搜索框」：搜索胶囊 + 联想下拉（引擎标识、麦克风、高亮行）。
+  - 新标签页 →「快捷方式」：彩色连续圆角磁贴 + 添加磁贴。
+  - 新标签页 →「语音输入」：搜索框 + 波形胶囊（麦克风点 + 声波条）。
+  - 增强功能 →「Edge 商店」：商店条目卡片 + 单枚按钮就地由 `获取` 换为 `复制链接`。
+  - AI 表单页、关于页不加：没有需要图示的视觉结果，避免装饰压过内容。
+- **规格**：占满卡片宽度、固定高 `144px`、圆角 `--ui-preview-radius`（Fluent 10px；Chrome / Acorn 8px；Immersive 14px）、1px `--ui-stroke` 边框；内部示意的宽度上限随构图而定
+  （Prism 480px、Edge 商店 420px、搜索框 420px / 联想框 360px、语音 320px），窄卡片里按 100% 收缩；卡片外框只留
+  `8px`（`--ui-gap-attach`）内边距，让预览像封面一样贴近卡片边缘；下方 `.card-body` 用
+  `4px 12px 12px` 内边距，使内容左右边界与普通卡片一致。底色为极淡的 `--ui-accent-soft`
+  径向光 + `--ui-surface-subtle → --ui-surface-muted` 渐变；内部全部用界面令牌
+  （`--ui-surface` / `--ui-stroke*` / `--ui-accent*` / `--ui-text*` / `--ui-mk-*`）着色，
+  因此会跟随当前外观风格与深浅色切换；字号只用令牌（最小 12px）。固定饱和色只允许出现在
+  快捷方式磁贴这类「图标本身有颜色」的示意里。
+- **动态状态（2026-12-22 补）**：预览不是死图，跟着对应开关的 `data-on="true|false"` 变；
+  开关在卡片内（Edge 商店 / 快捷方式）或工具栏面板（Prism / 语音输入）都算，状态由设置页脚本
+  `setPreviewState()` / `setVoicePreview()` 在载入、change、`storage.onChanged` 三处同步：
+  - Prism（`#cardPrism`）：关闭时概览卡 `max-height:0` 从搜索结果示意中收起，只剩搜索栏与结果；
+    开启时概览卡浮现，带光扫（`fp-sweep`）与要点圆点呼吸（`fp-bullet`）。
+  - Edge 商店（`#cardEdge`，默认开）：一张商店条目卡片（`.fp-store-card`）里只有**一枚固定 86px 宽的按钮**。
+    关闭时显示中性描边的「获取」；开启时同一枚按钮换成强调色底，「获取」上移淡出、「复制链接」自下方滑入
+    （`opacity + translateY`），并带 `fp-sweep` 光扫。不画被划掉的旧按钮、箭头或「获取 → 复制链接」流程，
+    避免被误读成先点获取再复制链接的两步操作。
+  - 快捷方式（`#cardShortcuts`，默认关）：关闭时磁贴整体灰阶（`opacity .22; grayscale`）并错峰下移缩小，
+    开启时彩色磁贴错峰回位、添加磁贴边框呼吸（`fp-add-ring`）。
+  - 语音输入（`#cardVoice`，关闭时整卡隐藏）＋搜索框示意：开启时波形条跳动（`fp-wave-bounce`）、
+    光标闪烁（`fp-caret-blink`）；语音关闭时 `#pageNewtab[data-voice="off"]` 让搜索框示意里的麦克风淡出。
+    搜索框预览的高亮联想行有柔和脉冲（`fp-sug-pulse`）。
+  - 循环动画只动 `transform / opacity / background-color / box-shadow / border-color`，不引起预览布局跳动；
+    `prefers-reduced-motion: reduce` 下全部停用动画与过渡。状态切换靠 CSS transition，
+    不依赖 JS 定时器；所有配色用 `--ui-accent*` / `--ui-text*` 等令牌，四主题深浅色自动一致。
+- **约束**：预览容器 `aria-hidden="true"`，内部无 `input/button/select/a` 等交互元素，纯装饰；
+  每一处加 `.fp-<功能>` 变体类。新增预览时先问有没有必要——只给「视觉结果本身需要解释」的卡片加。
+
+**测试**：`tests/prism-test.js` 的「设置页功能预览」断言——五处预览存在且 `aria-hidden`、
+预览内无交互控件、封面式结构与内边距、各预览结构独立、颜色与字号走令牌。
+
+### 5.8 设置页版式：图标导航 + 卡片 + 设置行（v1.9.0 改版）
+
+设置页从「左侧栏 + 标签在上控件在下的长表单」改为与风格预览卡同一语言的卡片版式：
+
+- **顶部**：`.topbar` 保留品牌标识、`Overseas`（16px semibold）与副标题；其下是吸顶的导航条 `nav.tabs`：
+  `width: fit-content` 贴合内容（不铺满整行），每项 = 16px 描边图标 + 名称，当前项 `--ui-accent-soft` 底 +
+  `--ui-accent` 字 + 1px `--ui-accent-soft-2` 描边，「关于」前用竖线分隔，窄屏横向滚动。Fluent 的导航条与搜索分类条
+  （`.cat-bar`）同形：容器 8px 圆角、条目 6px 圆角、项高 30px（`--ui-nav-*` 令牌）；Chrome 为 8px 容器 + 胶囊项，
+  Acorn 为下划线指示，Immersive 为渐变胶囊，由各自令牌块覆盖。脚本仍通过 `#nav a` 管理选中态，不再有 `nav.side`；
+  主题覆盖里 Immersive Live 的导航规则挂在 `nav.tabs` 上。
+- **分区页头**：每个 `section.page` 开头是 `.page-head` = `.page-title`（20/28 semibold，`h2`）+
+  `.page-desc`（12/18 次级色）。不再写与导航重复的小标签。卡片标题一律 `h3`（16/20 semibold）。
+- **卡片**（`.card`，`container-type: inline-size`）：`.card-head`（可选 32px `.card-icon` + `.card-head-text`：
+  `h3` + `.lead`）→ `.rows`（设置行）→ `.card-actions`（卡片内操作）。带预览的卡片是
+  `.card.has-preview`：封面预览 + `.card-body`。
+- **设置行**（`.row`）：`.row-main`（`label` 14/20 常规字重主文字色 + `.hint` 12/18 弱化色）与
+  `.row-ctl`（控件）两栏，行间 1px `--ui-stroke` 分隔线；首行不画线由 `.rows > .row:first-child` 负责，
+  首末行不再做任何留白归零。
+  - 行分隔线、行高、内边距、行块间距、悬浮底色与圆角都是组件令牌（`--ui-row-*`），所以 Chrome / Acorn / Immersive
+    可以去掉分隔线换成悬浮底色，而不用改页面样式。工具栏弹窗的 `.row` 与设置页共用同一组令牌，
+    容器留白由 `--ui-row-gutter`、行块间隙由 `--ui-row-gap` 提供。
+  - **纵向节奏（2026-12-22 重做）**：卡片内容的上下间距全部由「统一块间距 + 容器 gap」决定，
+    不再用 `:has` 把标题下边距归零、末行负外边距扣回、或 `16px - 行下内边距` 这类成对抵消公式
+    （这类公式在改行内边距或换主题时会失衡，悬浮底色会贴住相邻文字）：
+    - 标题 → 首个内容块：`--ui-gap-title`（12px，`.card-head` 的 `margin-bottom`）；
+    - 行组 `.rows`：`display: flex; flex-direction: column; gap: var(--ui-row-gap)`，行块之间的空隙完全由令牌给出；
+      行 `padding: var(--ui-row-pad-y) var(--ui-row-pad-x)` 上下对称，首末行不做特殊处理；
+    - 行组 → 后续块（`.card-actions` / `.edge-result` / `.sub-block`）：`--ui-gap-card`（16px）；
+    - 行组 / 操作区 → 卡片底：卡片自身 `--ui-pad-card`（预览卡为 `.card-body` 内边距）。
+    `--ui-row-gap` 默认 0（Fluent 分隔线风格），Chrome / Acorn 为 4px，Immersive 为 8px。
+    改行内边距或换主题只改令牌，悬浮底色与相邻文字的距离自动一致。
+  - **行块圆角受容器封顶**：`.row` 用 `border-radius: min(var(--ui-row-hover-radius), var(--ui-card-radius))`，
+    嵌套块不能比所在卡片更圆。`--ui-row-hover-radius` 是内容块圆角（Immersive 取 `var(--ui-card-radius)` 16px）；
+    `999px` 全圆角只属于固定高度的小控件（导航项、开关、按钮、单行联想项），
+    不能套到高度随内容变化的行块上——否则带说明与控件的多行行块会变成两端半圆的大椭圆。
+    工具栏弹窗共用同一套：`.top-head` 下边距 `--ui-gap-title`、`.row + .row` 的 `margin-top: var(--ui-row-gap)`、
+    `.top-card` 底部留 `--ui-row-gutter`（末行底色不贴卡片底边）。
+  - 行左右内边距用负外边距抵消（`margin-left/right: calc(-1 * var(--ui-row-pad-x))`）：
+    文字与卡片内容左对齐，悬浮底色则向左右各扩展 `--ui-row-pad-x`。
+  - 卡片内宽 ≥520px（容器查询）时名称说明在左、控件在右（`minmax(0, 1fr) minmax(220px, 340px)`，列间距 24px）；
+    更窄的卡片自动改为上下堆叠，控件占满宽度。
+  - 开关行 `.row.switch` 始终「名称在左、开关在右」，卡片再窄也不堆叠。
+  - 不再使用「标签在上、控件在下」的旧式表单行，也不用双列字段网格。
+- **操作**：卡片内操作 `.card-actions` 与设置行共用一条分隔线（`--ui-row-divider`，测试连接等次要动作）；
+  `.sub-block` 与关于页 `.kv` 的横线也用它，无分隔线风格自动不画；页面级保存用独立的
+  `.actions` 保存栏（surface + 描边 + 圆角，状态在左、主按钮 `margin-left: auto` 靠右）。
+- **各分区网格**：
+  - AI / Prism / 增强功能：单列整宽卡片——配置类内容需要横向空间，行内两栏排布。
+  - 新标签页：`.grid-newtab` = `repeat(auto-fit, minmax(300px, 1fr))` + `align-items: stretch`，
+    三张带封面预览的卡片等高并排，某张隐藏后自动重排；窄卡片里的设置行自动堆叠。
+  - 外观：页头下方直接是 `#themeGrid` 三列风格卡 + 状态提示，不套外层卡片。
+  - 关于：`.grid-about` 两列，≤920px 单列；首张 `Browser Info` 超大卡整宽
+    （`.grid-about .card-full { grid-column: 1 / -1; }`），下方是「关于」与「说明」两张半宽。
+- **测试**：`tests/prism-test.js` 的「设置页版式」断言——图标导航、六处页头、卡片结构与容器查询、
+  设置行两栏 / 堆叠 / 开关行、卡片操作与保存栏、各分区网格、主题覆盖跟随。
+
+### 关于页 · Browser Info 与分享报告（2026-12-22）
+
+- **版式：一张 Browser Info 超大卡，内含四个小节，大板块里套小板块**（用户定）。关于页顶部是**一张**整宽大卡
+  `#cardBrowser`（`.grid-about .card-full { grid-column: 1 / -1; }`），下方「关于」「说明」两张半宽卡保持原样。
+  大卡卡头沿用统一 `card-head`：图标块 + `h3` Browser Info + `lead` 一句说明「当前浏览环境：内核、系统、Web 能力、
+  身份字符串与隐私选项，均在本机读取。」，右侧是「分享」按钮（`primary`）。分享 / 复制的反馈不放在卡头，
+  而是页面底部居中的浮层 `.bi-toast`（`#uaStatus`，`role="status" aria-live="polite"`）：有文字时加 `.on`
+  淡入并从下方 10px 上移到位，3.2 秒后自动收起；出错时加 `.err` 走 `--ui-danger`；不参与文档流。
+  卡内 `.bi-subs` 纵向排四个小节（`.bi-sub`，`<div>` 不用 `<section>`），节间 `gap: var(--ui-gap-block)`（20px），
+  每节是一张线框面板（`--ui-surface` 白底 + 1px `--ui-stroke` + 圆角 `calc(var(--ui-card-radius) - 2px)` +
+  内边距 `--ui-pad-card` 20px），卡头到首节 16px（`#cardBrowser > .card-head`）。头部 `.bi-sub-head` 左侧
+  `h4.bi-sub-title`（14px 标题字重）+ `.bi-sub-desc` 一句说明，右侧放计数或按钮，与内容间距 `--ui-gap-card`（16px）。
+  **四层层次**：大卡（白底描边）→ 小节面板（白底描边，`.bi-sub`）→ 内容块（`--ui-surface-muted` 淡色底、
+  **无边框**、圆角 `calc(var(--ui-card-radius) - 4px)`）→ 文字；最内层一律淡色无边色块，不再用线框，
+  前三层靠内边距（20 / 20 / 12–16）与节间 20px 拉开呼吸感。注意小节面板在 Fluent 下与卡片同为白底，
+  靠描边与 16px 留白区分；淡色块在 Fluent 浅色是 `#f5f5f5`、Chrome `#f1f3f4`、Acorn `#f4ebf4`、
+  Immersive 是主题蓝 8%（深色为白 / 蓝 6–14%），四套主题都看得见且不用描边。
+  1. **Quick Info 小节** `#subQuick`（Browser Info 的第一个小节，标题由用户命名）：「内核、操作系统与基础环境。」
+     第一排 `.bi-hero` 两张 `.bi-tile.bi-tile-hero` 淡色块主卡（内边距 16px，内里的 `.bi-logo` 是白底小方块）——
+     `内核版本`（品牌 / 内核标识 + 引擎主版本 + 浏览器完整版本）与 `操作系统版本`（系统标识 + 系统版本 +
+     设备 · 架构）；第二排 `.bi-facts` 六张 `.bi-tile.bi-fact` 淡色块事实卡（2 列 × 3 行，内边距 16px，标签在上、
+     值 14px 标题字重在下）：浏览器语言（`Intl.DisplayNames` 本地名 + 代码）、硬件加速（WebGL 渲染器 + 是否
+     回退 SwiftShader / llvmpipe 软件光栅；未启用时写「软件渲染」或「WebGL 不可用」）、时区（IANA 名 + UTC 偏移）、
+     网络连接（`navigator.connection` 的 effectiveType / downlink / saveData）、**代理状态**（`chrome.proxy.settings.get`
+     读取 `mode`：直连 / 跟随系统 / 自动检测（WPAD）/ PAC 脚本 / 固定代理 host:port，标题带协议或 PAC 地址）、
+     **浏览器账号**（`chrome.identity.getProfileUserInfo`：先 `accountStatus: 'ANY'` 判是否登录，再用 `'SYNC'`
+     判断是否开启同步 → 未登录 / 已登录 · 未开启同步 / 已登录 · 同步已开启；返回的邮箱与账号 ID 只用于判断
+     是否为空，不显示、不保存、不上传）。
+     读不到的项由 `fillRow()` 直接给对应小卡加 `hidden`，不显示猜测值。
+     - 数据渠道不限于 `chrome.privacy`：凡扩展商店规则允许的扩展 / 网页 API 都可用——
+       `chrome.proxy`（清单 `proxy` 权限）读代理、`chrome.identity`（`identity` + `identity.email` 权限）读账号、
+       `navigator.*` 读 GPC / DNT / 连接类型等。新增的 `proxy` 与 `identity.email` 会在安装/更新时带警告
+       （「读取和更改您在所有网站上留存的所有数据」「了解您的邮箱」），更新已有安装会被 Chrome 暂停直到用户重新启用；
+       这是换取代理与账号状态必须付的代价，其余仍读不到的项才隐藏。
+     标识全部是现成品牌图形，放在 `prism-options.html` 顶部的内联 `<symbol id="bi-logo-*">`（不手绘）：
+     - 浏览器 / 内核（8 类 + 兜底）：Chrome、Chromium、Edge、Firefox、Safari、Opera、华为浏览器（华为花瓣）、通用地球、
+       Ladybird（官方 logomark：紫蓝渐变六环，取自 Ladybird 官方仓库 `Base/res/ladybird/about-pages/logomark-dark.svg`，
+       BSD-2-Clause；内联为 `<symbol id="bi-logo-ladybird" viewBox="-2179 -1774 4358 3548">`，渐变 id 加 `bi-lb-` 前缀，
+       属性收进 `<g fill="none" stroke-width="225">` 使 `loadSymbol` 摘出的 innerHTML 自包含；深浅主题共用这一版偏深的官方变体）；
+     - 操作系统（7 类 + 兜底）：Windows、macOS / iOS / iPadOS（Apple 标志）、Linux（Tux）、Android、HarmonyOS（官方字标）、
+       ChromeOS（笔记本图形）、通用地球；
+     来源：SVG Logos（gilbarbara/logos，CC0-1.0；含 `logos` 与 `thesvg-color` 集合）与 Material Design Icons
+     （Pictogrammers，Apache-2.0），经 Iconify API 获取（Ladybird 取自其官方仓库，BSD-2-Clause）；Apple、HarmonyOS、ChromeOS 与通用地球用 `currentColor`
+     跟随主题文字色，华为花瓣用品牌红 `#e60012`。各图形宽高比不同（如 Apple 256×315、Android 256×150），
+     DOM 里按 symbol 自己的 `viewBox` 由 `<use>` 等比放进 26px 方框；画布 `loadSymbol()` 读取 symbol 的
+     `viewBox` 并写上等宽高，`drawSymbolTile()` 用 `naturalWidth/naturalHeight` 等比居中绘制，不拉伸。
+     按 `browserLogo()` / `osDisplay().logo` 切换 `use[href]`，所有 `parseUA` 分支都有对应标识。
+     - 内核主版本：Blink 取 UA 里的 `Chrome/` 主版本（Opera 117 用 Chromium 133 → `Blink 133`，不拿外壳版本），
+       Gecko 取 Firefox 主版本，WebKit 取 Safari 主版本，LibWeb 不写版本（不拿 Ladybird 年份充当内核版本）；
+       副行优先 Client Hints `fullVersionList` 的品牌完整版本。
+     - 系统版本：有 `navigator.userAgentData.getHighEntropyValues` 时用 `platformVersion` 校正
+       （Windows ≥13 → 11、否则 10；macOS 取前两段；Linux 取内核主次版本；Android 取主版本），
+       否则回退 `parseUA`（Windows NT 10.0 保持 `10 / 11`）。
+  2. **先进支持小节** `#subAdv`：右 `n / 24 项可用`。列 24 个 API（2026-12-23 定：宁可多列、由用户挑选删除，不漏项，
+     且全部是 API 存在性检测）——Prompt API（`LanguageModel` / `window.ai`）、内置 AI 任务 API（`Translator` /
+     `LanguageDetector` / `Summarizer` / `Writer` / `Rewriter` / `Proofreader`）、WebNN（`navigator.ml`）、WebMCP
+     （`document.modelContext` / `navigator.modelContext`）、WebGPU、WebAssembly、WebCodecs、WebRTC（`RTCPeerConnection`）、
+     屏幕捕捉 API（`getDisplayMedia`）、WebTransport、WebSocketStream、Speculation Rules API（`HTMLScriptElement.supports('speculationrules')`）、
+     文件系统访问 API（`showOpenFilePicker`；说明行写 File System Access API）、OPFS（`navigator.storage.getDirectory`）、WebXR Device API（`navigator.xr`）、
+     通行密钥（Passkeys / WebAuthn）、FedCM（`IdentityCredential`）、
+     Digital Credentials API（`DigitalCredential`）、WebUSB API（`navigator.usb`）、Web Serial API（`navigator.serial`）、
+     WebHID API（`navigator.hid`）、Web Bluetooth API（`navigator.bluetooth`）、Web Audio API（`AudioContext`）、
+     Web Install API（`navigator.install`）；每项 `.adv-item` 是一块淡色无边色块（内边距 12px，圆底勾 / 横线 + 标题 +
+     一句说明），4 列网格、间距 `--ui-gap-card-tight`（12px）（≤860px 两列、≤520px 单列）。
+     其中 WebUSB / Web Serial / WebHID / Web Bluetooth / Web Audio 五项**折叠**在 `Connected Devices` 分组下（不是合并，仍各自检测）：
+     折叠时网格显示 19 个独立条目 + 1 个 `Connected Devices` 分组磁贴（说明 `连接或输出至设备。`，带 `n / 5` 计数与箭头，= 4 列 × 5 行）；
+     点击（或 Enter / Space）在网格下方展开 `.adv-children` 5 列子网格显示全部 5 项，再点收起；
+     分组磁贴 `role=button`、`aria-expanded`、`aria-controls="biAdvChildren"`，子网格用 `hidden` 切换。
+     二十四项一律平级，不给任何一项挂「最新 / 重要」徽标：挑哪些能力上榜是这份清单的取舍标准，不是要展示给用户的信息，
+     UI 里也不出现这类字样（见 §11.6）。
+     - **统一检测形式（2026-12-23 用户定）**：本清单只收标准 API，检测一律是「接口是否存在」（`typeof` / 属性存在），
+       不做综合推断。原来的「硬件加速」靠 WebGL 渲染器字符串综合判断，不是 API，已从本小节移除；它仍作为环境状态
+       留在 Quick Info（`biAccel`），不在两处重复。
+     - **蕴含关系复核（2026-12-23）**：24 项之间没有「支持 A 就一定支持 B」的包含关系，均为独立 API 或独立信号，不合并。
+       易误判的几对：Prompt API 与内置 AI 任务 API 是两组独立接口（Chrome 138 先有 Translator / LanguageDetector /
+       Summarizer，Prompt API 到 148 才稳定；Edge 走 Prompt 试验但没有任务 API）；File System Access API 与 OPFS 共用文件系统规范
+       但入口与支持面不同（Firefox / Safari 有 OPFS 而无 `showOpenFilePicker`）；屏幕捕捉 API 返回 `MediaStream`，
+       不需要 `RTCPeerConnection`；通行密钥 / FedCM / Digital Credentials API 都挂在 Credential Management（`navigator.credentials`）下，
+       但分别依赖 `PublicKeyCredential` / `IdentityCredential` / `DigitalCredential`，一个存在不推出另两个；
+       WebTransport 与 WebSocketStream 是不同协议层的两套 API，支持面不同；WebNN 可跑在 CPU / NPU，不以 WebGPU 存在为前提；
+       WebXR 可用 WebGL 或 WebGPU 渲染，支持 WebXR 不代表有 WebGPU。
+     - **归属与圆点（2026-12-23 用户定）**：每项带 `kind`。`w3c` = W3C 标准轨道（REC / CR / WD）共 12 项：WebNN、WebGPU、
+       WebAssembly、WebCodecs、WebRTC、屏幕捕捉 API、WebTransport、WebXR Device API、通行密钥、
+       FedCM、Digital Credentials API、Web Audio API——沿用现有圆底勾（启用）/ 圆底横（未启用）样式；`google` = Google 主导 /
+       WICG / 社区组草案共 12 项：Prompt API、内置 AI 任务 API、WebMCP、WebSocketStream、Speculation Rules API、文件系统访问 API、
+       OPFS、WebUSB API、Web Serial API、WebHID API、Web Bluetooth API、Web Install API——圆点改为
+       炫彩渐变圆（`conic-gradient`，启用 = 彩底白勾，未启用 = 55% 透明彩底白横）。小节头部下方加图例
+       `.adv-legend`：「W3C 标准」实心主色圆点 /「Google 主导 / 社区草案」炫彩圆点；分享图 `drawMark(..., rainbow)`
+       用 Canvas 锥形渐变绘制同一套圆点。
+     - **命名纪律（2026-12-23 用户最终定）**：技术性 API 默认用**官方英文原名**（W3C / MDN / Chrome 官方英文名），
+       不用冷门中文译名；保留中文的只有四个：通行密钥（Passkeys，Chrome 原生中文）、屏幕捕捉 API（MDN zh-CN 官方标题，
+       用户指定用中文）、内置 AI 任务 API（Chrome 中文文档的分类名，概括 Translator / LanguageDetector / Summarizer /
+       Writer / Rewriter / Proofreader）、文件系统访问 API（用户指定标题用中文，说明行写
+       `File System Access API，读写本地文件与目录。`）。View Transitions API 与 Navigation API 已按用户要求移除。
+       最终 24 个标题：
+       Prompt API、内置 AI 任务 API、WebNN、WebMCP、WebGPU、WebAssembly、WebCodecs、WebRTC、屏幕捕捉 API、
+       WebTransport、WebSocketStream、Speculation Rules API、文件系统访问 API、OPFS、WebXR Device API、
+       通行密钥、FedCM、Digital Credentials API、WebUSB API、Web Serial API、WebHID API、Web Bluetooth API、
+       Web Audio API、Web Install API。Connected Devices 是折叠分组标题，不是独立 API。
+     - 取舍口径（2026-12-23 复核）：覆盖**重要能力**与**最新标准**两类的主干能力（AI、计算 / 图形、媒体、网络、文件、XR、
+       交互、身份、外设、安装）；仍然跳过非常细小的改动（CSS 新函数 / 媒体元素伪类 / HTML-in-canvas / 压缩字典传输等）。
+       WebNN（W3C 候选推荐、Chrome 146 源试用）、WebMCP（2026 草案、源试用）与 WebTransport（2026-03 Baseline）
+       属最新；Prompt API 已于 Chrome 148 稳定；Translator / LanguageDetector / Summarizer 已随 Chrome 138 稳定，
+       Writer / Rewriter / Proofreader 属开发者试用，检测只看接口是否存在。
+  3. **User-Agent 小节** `#subUA`：右「复制 UA」按钮；原始 UA 收进 `.bi-ua-box` 淡色无边色块
+     （内边距 16px，等宽、整段可选中 `user-select: all`）。
+  - **全站细节收尾（2026-12-23，第二次）**：设置页与弹窗 html 统一 `scrollbar-width: thin` +
+    `scrollbar-color: var(--ui-stroke-strong) transparent`（与建议下拉、下拉菜单一致）；设置页四处状态行
+    `#status` / `#statusSave` / `#fetchStatus` / `#voiceImportStatus` 与授权页 `#msg` 声明 `role="status"`；
+    麦克风授权页补 `button:focus-visible` 2px 强调色焦点环，`#msg` 默认 `--ui-text-2`、成功 `--ui-ok`、失败
+    `--ui-danger`（`data-tone` 由 permission.js 切换，等待中不标语气）；三处「测试连接」文案统一为
+    `正在测试…` / `已连接`（AI 页带样本 `已连接：模型已响应`）/ `连接失败：原因`。
+    长错误会换行：授权页 `#msg` 与设置页 `.status` 加 `text-wrap: balance`（授权页另加
+    `overflow-wrap: anywhere`），避免「许”。」这类末行孤字（2026-12-23 QA 修）。
+  - **通用细节收尾（2026-12-23）**：`.adv-desc` / `.pv-desc` 加 `text-wrap: pretty`（避免说明末行孤字，
+     如 FedCM 的「录。」）；`.bi-meta` 计数用 `font-variant-numeric: tabular-nums`；折叠磁贴 `.adv-folder`
+     补悬停 / 按下反馈（`--ui-fill-neutral` 状态层叠加在 `--ui-surface-muted` 上，悬停时箭头转 `--ui-text-2`）；
+     海报两处图例起点右移到标题后 14px（`bIn + 106` / `hx + 106`），先进支持两枚图例间距按 `measureText('W3C 标准')`
+     实测宽度 + 16px 计算，不再写死 66px。
+  4. **隐私状态小节** `#subPrivacy`：右「N 项需留意」（`warn` 橙；无宽松项时 `ok` 绿）。按用途分四组（头部下方 `.pv-legend` 与先进支持 `.adv-legend` 同一套图例样式：橙点「注意」、绿点「友好」、灰点「默认」，2026-12-23 用户定：图例文案精简为这三个词，不写「开启 / 需留意」这类长句；分享图隐私标题行也画同款细图例），
+     （`PRIVACY_GROUPS`：遥测与网络服务 6 项 / 连接与追踪 7 项 / 隐私沙盒广告 3 项 / 浏览器数据与防护 4 项，
+     共 20 项；平台不提供的项自动跳过，Linux 实测 19 项）；**每一项自己就是一块淡色无边色块**（`.pv-item`，内边距 12px，圆角
+     `calc(var(--ui-card-radius) - 4px)`，`background: var(--ui-surface-muted)`，与先进支持的 `.adv-item`
+     同一套），`WebRTC IP 处理策略` 与 `随浏览流量发送“请勿追踪”请求` 这类相邻条目是两块独立色块、不再共享一整块组底色。
+     每组以 `.pv-group-title`（12px `--ui-text-3`，下边距 8px）作标题直接领起 3 列色块网格
+     （≤860px 两列、≤520px 单列），网格 `gap: var(--ui-gap-card-tight)`（12px），组之间 `--ui-gap-block`
+     （20px，`.pv-groups` flex gap）；`.pv-group` 本身没有底色与描边、只做分组容器。色块内与先进支持 `.adv-item` 同一套排版：
+     左侧 18px 圆点标记 `.pv-mark` + 右侧 `.pv-text`（名称 + 两端对齐的着色状态文字 + 下方一句说明）。
+     `.pv-mark` 与 `.adv-mark` 同几何（18px、margin-top 1px、圆底勾 / 横线），按语气着色：`ok` 绿底白勾（`--ui-ok`）、
+     `warn` 橙底白竖线（`--ui-warn`，`--ui-on-accent` 前景，CSS `::after` 1.5×8px 圆角条——就是 `neutral` 灰横线旋转 90°；
+     2026-12-23 用户最终定：不用三角，线条比几何图形更好控制）、
+     `neutral` 灰框横线（同先进支持未启用态，`::after` 8×1.5px 圆角条）；勾 / 竖线颜色走 `--ui-on-accent`，
+     深色主题语气色变亮时自动转深色前景。状态文字仍按语气着色（`warn` 橙 / `ok` 绿 / 中性灰）。分享图 `drawToneMark()`
+     按同一套规则绘制（绿勾 / 橙底白竖线，与灰横线同长、旋转 90° / 灰横线）。
+     数据源（`chrome.privacy`，清单声明 `privacy` 权限；未提供该项或平台不支持时跳过对应项）：
+     - 遥测与网络服务：安全浏览扩展报告 `services.safeBrowsingExtendedReportingEnabled`、改进搜索建议
+       `services.searchSuggestEnabled`、增强拼写检查 `services.spellingServiceEnabled`、使用翻译服务
+       `services.translationServiceEnabled`、预加载网页 `network.networkPredictionEnabled`、
+       使用网络服务协助解决导航错误 `services.alternateErrorPagesEnabled`。
+     - 连接与追踪：**WebRTC IP 处理策略**（`network.webRTCIPHandlingPolicy` + 实测合并为一项，2026-12-23 用户确认）：
+       用 `webrtcLeak()`（无 STUN 的 RTCPeerConnection + DataChannel + Offer，收集 0.9–1.5 秒 ICE 候选，
+       `candidateAddr()` 解析第 5 段——`.local` 记 mDNS 隐藏，IP 字面量记为暴露，不发起外部请求，结束即
+       `pc.close()`）拿实际结果，`webrtcDisplay(pol, leak)` 合并：**策略是功能状态，作主值、颜色跟策略**
+       （策略文案用浏览器原名：默认策略 / 仅公网 IP / 内网 + 公网 IP / 已禁用），**实际结果是详细信息，直接写进说明**
+       （`可见 192.168.x.x 等。` / `已隐藏（mDNS）。` / `未获取到地址。`，不加「实测」等来源前缀），与其余隐私项
+       「主值 = 开关状态、说明 = 补充」的读法一致；没有策略读值时退回实际结果作主值（说明写 `未读取到 WebRTC 策略。`）；
+       没有实际结果时说明写该策略的作用（`控制 WebRTC 可向网站暴露多少本地地址。`）；策略与实际结果都没读到时整项不显示。
+       其余：随浏览流量发送“请勿追踪”请求 `websites.doNotTrackEnabled`（无 API 时回退
+       `navigator.doNotTrack`，该属性也不存在时整项不显示）、全球隐私控制（GPC，`navigator.globalPrivacyControl`，
+       非 privacy API；仅当属性为布尔值 `true` / `false` 时才显示——Chrome 等未实现浏览器的属性是
+       `undefined`，整项省略，不显示为「未开启」）、
+       第三方 Cookie `websites.thirdPartyCookiesAllowed`（允许 / 已阻止）、随请求发送“referer”标头
+       `websites.referrersEnabled`（已发送 / 不发送）、使用超链接审核 `websites.hyperlinkAuditingEnabled`、
+       受保护内容的标识符 `websites.protectedContentEnabled`（仅 Windows / ChromeOS 提供，其他平台自动省略）。
+     - 隐私沙盒广告：广告主题 `websites.topicsEnabled`、网站建议的广告 `websites.fledgeEnabled`、
+       广告效果衡量 `websites.adMeasurementEnabled`。
+     - 浏览器数据与防护：安全浏览 `services.safeBrowsingEnabled`（保护项，语气反向：开启 `ok` 绿、
+       关闭 `warn` 橙）、保存并填写地址 `services.autofillAddressEnabled`、保存并填写付款方式
+       `services.autofillCreditCardEnabled`、提示保存密码 `services.passwordSavingEnabled`。
+     - 不读取：已弃用的 `services.autofillEnabled`（旧总开关，由上面两个分项取代）与隐藏的
+       `services.autofillSettings`（Chrome 151+ 站点级屏蔽规则数组，不是开关）。
+     - 语气：开启 / 允许 / 默认策略 / 已发送 → `warn`（橙色），关闭 / 已阻止 / 已禁用 / 不发送 → `ok`（绿色），
+       未开启 / 未设置 → 中性；安全浏览相反。所有说明文案控制在 20 字上下，保证单行显示。
+     - **命名纪律（2026-12-23 用户定）**：每个检测项的名称一律用浏览器设置里的原生中文命名
+       （如 `safeBrowsingExtendedReportingEnabled` →「安全浏览扩展报告」、`searchSuggestEnabled` →「改进搜索建议」、
+       `translationServiceEnabled` →「使用翻译服务」（原生「使用 Google 翻译」去掉厂商名）、
+       `networkPredictionEnabled` →「预加载网页」、`topicsEnabled` →「广告主题」、`fledgeEnabled` →
+       「网站建议的广告」、`autofillCreditCardEnabled` →「保存并填写付款方式」、`passwordSavingEnabled` →
+       「提示保存密码」、`protectedContentEnabled` →「受保护内容的标识符」），非必要不自创名字、不增删含义；
+       描述里不写死厂商名——涉及浏览器自身服务的一律写
+       「浏览器提供商」（「拦截页面时把部分系统信息和页面内容发给浏览器提供商。」），不写 Google；描述只陈述该开关做什么，
+       不加「多数网站不遵守」之类的主观评价。**`safeBrowsingExtendedReportingEnabled` 不是「增强型保护」**
+       （2026-12-23 核实）：该 API 对应 Chrome 原生的 Safe Browsing Extended Reporting（启用安全浏览扩展报告功能），
+       即标准保护详情里的「帮助我们为所有人改善网络安全环境」开关，做的是把部分系统信息和页面内容上报给浏览器提供商；
+       而「增强型保护」是安全浏览的三个保护级别之一（增强型保护 / 标准保护 / 无保护，由企业策略
+       `SafeBrowsingProtectionLevel` 与浏览器内部偏好控制），`chrome.privacy` 不暴露该级别，扩展读不到，
+       不能拿本项冒充，否则既失实又像与「安全浏览」重复。两项分工：安全浏览 = 防护总开关，安全浏览扩展报告 = 独立的报告上传开关。
+     - **去重与歧义排查（2026-12-23 全面复核）**：20 项标题互不重复，每项各对应一个独立开关或请求信号，没有重复项目：
+       安全浏览（防护总开关）与安全浏览扩展报告（拦截时的上报开关）分属两组；随浏览流量发送“请勿追踪”请求（`DNT: 1` 标头，
+       `websites.doNotTrackEnabled`）与全球隐私控制（GPC，`Sec-GPC: 1` 与 `navigator.globalPrivacyControl`）是两个独立信号，
+       Chrome 自己也分设两个设置，不合并；WebRTC 的策略与实测已合并为一项（策略作主值、实际结果进说明）；
+       保存并填写地址 / 保存并填写付款方式 / 提示保存密码是三种不同的自动填充数据；广告主题 / 网站建议的广告 / 广告效果衡量
+       是隐私沙盒的三个独立接口。其余命名均对齐 Chrome 当前界面或官方策略名：`network.webRTCIPHandlingPolicy` →「WebRTC IP 处理策略」、
+       `network.networkPredictionEnabled` →「预加载网页」、`services.translationServiceEnabled` →「使用翻译服务」
+       （原生「使用 Google 翻译」的降厂商写法）、`websites.protectedContentEnabled` →「受保护内容的标识符」、
+       GPC 用 Chrome 帮助页的中文称呼「全球隐私控制」。
+  - 断点：容器 ≤860px 先进 / 隐私两列；≤720px 内核 / 系统主卡单列；≤520px 事实小卡、先进、隐私全部单列。
+- **不展示扩展读不到的数据**（用户确认「读不到就去除」，后续又要求「穷尽一切渠道、只守商店规则」）：
+  已通过 `chrome.privacy` + `chrome.proxy` + `chrome.identity` + `navigator` / WebRTC 拿到代理状态、
+  浏览器账号状态、WebRTC IP 处理策略与实测；仍读不到的是 DNS 地址、加密 DNS、组策略管理状态、默认浏览器状态、
+  浏览器版本更新检查、遥测总开关（`chrome.privacy` 未暴露）——普通商店扩展没有对应 API，`chrome.settingsPrivate`
+  等仅限受信任组件扩展，界面与检测脚本都不出现，也不拿近似字段冒充。
+- **商店合规（2026-12-23 核查）**：所有新增读取都发生在扩展页面本机内存里，不写入 `chrome.storage`、不发往任何
+  服务器（`browser-info.js` 无网络请求）；只读不写（不调用 `proxy.settings.set`、`privacy.*.set`）。
+  - `identity.email` 读到邮箱 / 账号 ID，属于商店「用户数据政策」里的个人身份信息：必须在开发者后台的数据使用
+    披露里如实勾选并在隐私政策 URL 说明其用途；本项目只用它判断登录 / 同步是否开启，不显示、不保存、不上传。
+    （`identity` 无警告；`identity.email` 警告「了解您的邮箱」。）
+  - `proxy` 权限带「读取和更改您在所有网站上留存的所有数据」警告：需在后台权限说明里写清仅用于读取代理模式；
+    `privacy` 权限带「更改与隐私相关的设置」警告：仅读取。新增权限会让已有安装在更新时被 Chrome 暂停直到重新启用。
+  - 不得把读到的任何信息发给第三方或用于未披露用途（Limited Use）；`ua-report.js` 生成的分享图只使用登录状态
+    文本，不含邮箱 / 账号 ID，也不自动上传。
+- **令牌**：`--ui-warn`（浅 / 深成对：Fluent `#9d5d00` / `#f2c661`，Chrome `#b06000` / `#fdd663`，
+  Acorn `#9a5b00` / `#ffd27d`，Immersive `#b25e00` / `#ffc46b`）用于宽松状态圆点 / 文字与「N 项需留意」；
+  四层依次用 `--ui-surface`（大卡 / 小节面板）+ `--ui-stroke` 描边、`--ui-surface-muted`（最内层色块，
+  无边框）、圆角 `--ui-card-radius` 按层递减（-2px / -4px），间距 `--ui-pad-card` / `--ui-gap-block` /
+  `--ui-gap-card` / `--ui-gap-card-tight`；Chrome / Acorn / Immersive 的 `--ui-row-divider` 为 `none`，
+  大卡内部不依赖它画分隔线。
+- **检测脚本** `browser-info.js`（`window.BrowserInfo`，在 `ua-report.js` 之后、`engines.js` 之前加载）：
+  `inspect()` 异步汇总（并行取 Client Hints 800ms 超时 + 隐私项 600ms/项超时），暴露
+  `featuresSync()`、`gpuInfo()`、privacyChecks，以及纯函数 `engineDisplay` / `osDisplay` / `webrtcPolicy` /
+  `gpuShort` / `langDisplay` 供测试直接跑。
+- **解析**（`ua-report.js` 的 `parseUA(ua)` 纯函数，Node 测试直接跑）：
+  - 浏览器：Ladybird / Edge / Opera / 华为浏览器 / Firefox / Chromium / Chrome / Safari，套壳优先于内部 `Chrome/`；
+    Safari 分支排在 Chrome 之后，避免 Android Chrome 里的 `Version/4.0 … Safari/` 被误判为 Safari；
+    Ladybird 分支排在最前（UA 同时带 `AppleWebKit/` 与 `Chrome/` 兼容串，不能落到 Chrome）。
+  - 引擎：LibWeb（Ladybird）、Blink（`AppleWebKit/537.36`）、Gecko（`Gecko/20100101`）、WebKit；版本一并带出
+    （LibWeb 无独立版本号，主行只写 `LibWeb`，副行写 `Ladybird <版本>`）。
+  - 系统：Windows 10/11、macOS、Linux、Android、iOS / iPadOS、ChromeOS、HarmonyOS（OpenHarmony / ArkWeb）。
+  - 设备：Android 机型（`Pixel 9 Pro` 等，单字母占位回退手机/平板）、iPhone / iPad、鸿蒙手机、Mac、Chromebook、PC、桌面设备。
+  - 架构：x64 / arm64 / arm / x86（含 `Intel Mac` → x64）。
+- **分享图**（canvas，**3:2 横版海报**：逻辑 1620×1080，1.5× 导出 2430×1620；不沿用原先的竖版比例，空间
+  不再是约束，按版面自由设计）与面板展示同一份数据：
+  `collectAsync()` 每次重新调用 `BrowserInfo.inspect()` 挂在 `info.bi` 上（不传 `info` 时自动采集，不读旧字段）；
+  `loadAssets()` 把面板内联 `<symbol id="bi-logo-*">` 序列化成 data URL 画进画布（`currentColor` 替换为当前主题文字色），
+  与面板第一行使用同一套标识。版式：
+  - **背景与装饰**：按主题的光晕（`drawBackdrop`：Fluent / Chrome 用主色淡光，Acorn 紫橙暖光，Immersive 蓝青光）
+    + `drawDecor` 在右上 / 左下画 2–3 圈主题色细线圆环（`globalAlpha` 深浅两档），给海报留出设计感而不抢内容。
+  - **页头**（y≈48–130）：Prism 图标（48px 圆角裁切）+ `Browser Info` 40px 标题 + 「浏览器环境报告 · 本地生成」；
+    右侧「生成于」+ 时间 + 主题胶囊（`主题名 · 浅色/深色`）。
+  - **第一排**（y=152，h=388）：左 `身份卡`（w=680）——两行大主卡（58px Logo 方块、33px 内核 / 系统版本、
+    14px 副行）与 3 列 × 2 行事实（15.5px 值、宽 190 截断，含语言 / 硬件加速 / 时区 / 网络 / 代理 / 账号），横细线分隔；右 `先进支持`（w=788）——22px 标题 + `n / 24 项可用` +
+    **可用度分段条**（24 段 10×5，开启 accent / 未开启 stroke-strong）+ 4 列 × 6 行紧凑卡（高 44、间距 8/6、13px 标题、
+    只有标题行、无说明行；超过 24 项时为高 38 / 5 / 12.5px）；≤12 项时回退为 3 列 × 4 行双行卡（高 60、15px 标题、12px 单行说明、16×5 分段条）；
+    Google 主导 / 社区草案条目用 Canvas 锥形渐变炫彩圆点，W3C 条目用主题强调色圆点。
+  - **第二排**（y=564，h=316）：`隐私状态`通栏——标题 + 「N 项需留意」+ **按项数绘制的状态条**（每项一段按
+    warn / ok / 中性着色的小段，实测项数由平台决定）；下方**与先进支持同一套 4 列小卡网格**（2026-12-23 用户定：
+    原按组四栏的列表行距 24px 太紧凑）：每项一张 `drawSubCard` 小卡（圆角淡底 + 细描边），4 列、间距 `pGapX` 8 /
+    `pGapY` 6，`pRows = ceil(项数 / 4)`、`pTileH = (224 - 6 × (pRows - 1)) / pRows`（20 项 → 4 列 × 5 行、高 40）；
+    卡内左侧 10px 语气圆点 `drawToneMark`（`x+18`）+ 13.5px 名称（`x+30`，标题字重）+ 右侧 12.5px 着色状态文字
+    （右内边距 14）；项目仍按四组顺序排列（遥测与网络服务 → 连接与追踪 → 隐私沙盒广告 → 浏览器数据与防护），
+    组名在设置页面板中呈现；先量状态宽度，名称用剩余宽度，状态不把项目名挤成省略号。
+  - **第三排**（y=904，h=92）：`User-Agent` 通栏——左侧标题 + 「原始身份字符串」，右侧等宽代码框（12px，
+    优先空格换行，通常单行展示）。
+  - **页脚**：细线 → Prism 图标 + Overseas + 版本号，右侧一行数据来源脚注。
+  长文本统一走 `fitText` 截断；不再出现面板里没有的屏幕 / 视口 / 像素比 / 处理器等隐藏指标。
+- **主题匹配**：颜色、圆角、字体、标题字重取当前主题的 computed token（`--ui-bg` / `--ui-surface` /
+  `--ui-surface-subtle` / `--ui-text*` / `--ui-accent` / `--ui-on-accent` / `--ui-stroke*` / `--ui-warn` /
+  `--ui-ok` / `--ui-card-radius` / `--ui-font` / `--ui-font-mono` / `--ui-weight-heading`）；主卡片阴影在
+  Chrome / Acorn / Immersive 下随海报尺寸放大（18/4、16/4、28/8），细线圆环颜色取当前主题 `accent`；
+  形状按主题分支：
+
+| | Fluent | Chrome | Acorn | Immersive Live |
+|---|---|---|---|---|
+| 背景 | 纯色 | 纯色 | 浅/深暖紫 + 橙光晕 | 浅/深蓝光晕 |
+| 卡片 | 白底 + 细描边，无阴影 | 白底无描边 + elevation 阴影 | 10% 描边 + 轻阴影 | 半透明玻璃 + 白描边 + 蓝投影，16px 圆角 |
+| 胶囊 | accent-soft 底 + accent 字，4px | `primary-container`（浅 `#d3e3fd` / 深 `#0842a0`），全圆角 | accent-soft + accent 字，4px | 主题蓝渐变 + 白字（浅 `#0a59f7→#3d86ff` / 深 `#317af7→#5291ff`） |
+| 能力勾 / 叉 | accent 圆底 + on-accent 勾 | 同左 | 同左 | 同左（深色用深色勾） |
+
+- **分享**：`shareReport()` 生成 PNG 后，若 `navigator.canShare({ files })` 走系统分享（`navigator.share`），
+  用户取消按 `AbortError` 处理；否则用 Blob URL 下载 `overseas-browser-info-<theme>-<light|dark>.png`。
+  按钮生成期间显示「生成中…」，完成后状态提示「已打开分享」/「已保存 <文件名>」/「已取消分享」。
+- **测试**：`tests/prism-test.js` 的「关于 · Browser Info 与分享报告」一组——单张 Browser Info 整宽大卡、
+  内含 Quick Info / 先进支持 / User-Agent / 隐私状态四小节、卡头主操作与底部 toast 反馈（`#uaStatus.bi-toast`、自动收起）、
+  白底描边小节面板 + 淡色无边色块（Quick Info 卡片 / 先进条目 / UA 代码块 / 隐私分组）、Quick Info 第一行内核 / 系统与 14 个 Logo symbol、只保留可读行且不出现读不到的字段、
+  Quick Info 小节内容与顺序（含代理 / 账号两行与 `proxyDisplay` / `accountDisplay` 纯函数）、
+  先进支持 24 项（无徽标标签、平铺条目、权威名称、名称互不重复、12 W3C + 12 Google 主导、Connected Devices 折叠 5 项且点击展开、逐项探测为真 / 缺 API 为 false、不含综合判断项）、隐私状态 20 项的数据源 / 四组归属 / WebRTC 合并项
+  （`candidateAddr` 解析、`webrtcDisplay` 合并规则）、`privacyChecks` 桩（含跳过不可读项）、
+  `privacy` / `proxy` / `identity.email` 权限、`--ui-warn` 四主题覆写、
+  分组渲染、3:2 海报版式（1620×1080 / 1.5×、页头、身份卡 + 先进、隐私通栏、UA 通栏、页脚、圆环装饰、分段条）
+  与面板同源（`collectAsync` / `info.bi` / 标识复用 / 空格换行）、脚本顺序与面板渲染，以及 vm 里的
+  `parseUA` 5 种 UA、`engineDisplay` / `osDisplay` / `webrtcPolicy` / `gpuShort` / `langDisplay` /
+  `featuresSync` 断言；并核对 `proxyDisplay` / `accountDisplay` / `candidateAddr` 与不显示邮箱的断言。
+
 ## 6. 例外面（不套用本基准）
 
 - **prism-content.css（Bing 搜索页卡片）**：刻意对齐 Bing 原生 `b_ans b_topborder` 卡片视觉（含 Bing 链接色、渐变头），随宿主页面而非本基准。改此文件需以"与原生 Copilot Answer 无违和"为准绳。
@@ -282,6 +928,7 @@
 | **AI** | 全局模型接口：供应商、API 地址、模型名称 | `aiConfig` + `providerKeys[服务商].model` |
 | **Prism** | 第一个使用 AI 的功能：启用开关、要点数、深度概览、Fetch 服务 | `prismConfig` + `prismDeepConfig` + `providerKeys[服务商].fetch` |
 | **增强功能 / 新标签页** | 语音输入与其它增强项 | `voiceConfig` + `voiceCustom` + `providerKeys[服务商].voice` |
+| **外观** | 界面风格：Auto / Fluent / Chrome / Acorn / Immersive Live | `appearanceConfig` |
 | **关于** | 版本与说明 | — |
 
 规则：
@@ -293,6 +940,14 @@
   新增功能 = 在 `keys.js` 的 `SLOTS` 里加一格，已有服务商的密钥自动按服务商归类，
   不需要为新功能再设计一套 Key 字段。
 - **Prism 与 AI 平级**。Prism 只是"第一个使用 AI 的功能"，改 Prism 不牵动 AI 配置，反之亦然。
+- **模型 API 地址不限制协议**。LM Studio / Ollama 等本地与自建部署通常不配证书，`http://` 地址
+  （环回、局域网 IP、`.local`、短主机名、Docker 主机名）在保存、获取模型列表与测试连接时一律放行，
+  带 Key 也不拦截，也没有「请使用 HTTPS 地址」这类报错。前后端用同一套本地判定 `localHost`：
+  环回（`localhost` / `*.localhost` / `127.*` / `[::1]` / `0.0.0.0`）、私网 IP（10/8、172.16/12、
+  192.168/16）、链路本地 169.254/16、Tailscale 100.64/10、IPv6 ULA `fc00::/7` 与 `fe80::`、
+  `.local`、`host.docker.internal` / `gateway.docker.internal`、无点主机名都按本地处理；
+  这些地址与 `LM Studio / Ollama` 供应商不强制填 Key（公网地址不填 Key 时仍提示「未填 API Key」）。
+  获取模型列表的消息把 `provider` 一并带给后台，后台按同一规则判定免 Key。
 - **凡是要填端点与凭据的配置块，都提供「测试连接」**：AI 模型、Prism 抓取、语音识别各一个，
   就地验证连通性与凭据，不要求先保存、也不改动配置。按钮放在该卡片的动作行；
   语音卡的测试与导入/删除同一行。只有 Prism 页有生成参数与 Fetch 服务（Fetch 是 Prism 自己的
@@ -301,12 +956,13 @@
   不允许把 Prism 的开关塞进 AI 卡。
 - **开关只有一个入口：工具栏面板。** 设置页**不放任何功能开关**，只放该功能的配置项。
   同一个开关出现在两个地方，迟早会不同步，也让人犹豫该点哪个。
-- **关掉的功能在设置页直接不出现。** `prismConfig.enabled = false` → 侧栏的 Prism
+- **关掉的功能在设置页直接不出现。** `prismConfig.enabled = false` → 顶栏导航的 Prism
   项与整个分区一起隐藏，hash 落到 `#ai`；`prismDeepConfig.deepEnabled = false` → 「深度概览」
   与「选源与降级」两张卡隐藏。设置页只呈现「当前开启的功能」的配置。
-  新标签页页同样按此执行：`voiceConfig.enabled = false` → 「语音输入」整块不出现；
-  `extSearchConfig.hideShortcuts = true` → 「快捷方式」整块不出现。开关在工具栏面板，
-  设置页只负责在当前开启时呈现配置。
+  新标签页页同样按此执行：`voiceConfig.enabled = false` → 「语音输入」整块不出现。
+  快捷方式是例外：开关在设置页「快捷方式」卡片与工具栏面板各有一份（`extSearchConfig.showShortcuts`，
+  默认关闭），设置页卡片始终保留以便开启；关闭时新标签页不创建也不读取 `Tab-Bookmark` 目录，
+  首次开启才创建该目录并显示快捷方式。
 - **新标签页页按界面区域分块，一块只装一件事**：搜索框（搜索引擎、联想来源）、快捷方式、
   语音输入。三块各自独立成卡，不把开关、下拉、说明混进同一张「新标签页」大卡。
 - **子功能不与自己平级。** Prism 分区里，Prism 自身的说明与参数归入「基础选项」一张卡
@@ -329,7 +985,7 @@
   `keys.js` 的 `migrate()` 一次性搬进 `providerKeys` 对应格；旧版「留空就复用模型 Key」的组合，
   迁移时**复制一份**到语音/抓取格（保持升级前可用），此后各格独立，改一处不影响另一处。
   `providerKeys` 一旦存在就只认它，旧字段不再参与解析，也不再有「留空借用别处 Key」的规则。
-- 回归锁 4 条在 `tests/prism-test.js`（侧栏并列、弹窗两卡、写 aiConfig、后台读三键）。
+- 回归锁 4 条在 `tests/prism-test.js`（导航并列、弹窗两卡、写 aiConfig、后台读三键）。
 
 ## 8. 校准状态（2026-12-03）
 
@@ -514,7 +1170,6 @@
 | 商店页面的「获取」按钮显示为「复制链接」。 | 该功能会介入 Edge 商店页面，将原「获取」按钮替换为可直接操作的功能，例如「复制链接」等。 |
 | 读取网页正文，补充概览信息。 | 在概览之外读取候选网页的正文，用更完整的内容生成要点。 |
 | 只隐藏显示，书签仍保留。 | 新标签页不再显示搜索框下方的书签快捷方式，书签本身不受影响。 |
-| 未登录也可查看结果。 | 在 AI抖音搜索结果页跳过登录流程，未登录也能直接查看综合、视频、直播等分类结果。 |
 | 2–10 条，默认 6 条。 | 概览卡片显示的要点数量，2–10 条，默认 6 条。 |
 | 联想词可与搜索引擎不同。 | 决定输入时的下拉建议来自哪个服务，可以与搜索引擎不同。 |
 | 非 Edge 浏览器可生成官方 CRX 直链。 | 在非 Edge 浏览器中，填入加载项 ID 或商店链接即可生成官方 CRX 直链，用于下载或交给下载工具。 |
@@ -531,8 +1186,7 @@
 | 设置项提示 | 对象 + 约束/默认值 | 概览卡片显示的要点数量，2–10 条，默认 6 条。 |
 | 工具栏面板 | 只写状态或结果，一行 | 商店「获取」替换为「复制链接」 |
 | 按钮 | 动词 + 对象 | 复制链接 / 切换为 curl |
-| 报错 | 下一步动作 | 请使用 HTTPS 地址。 |
-| 弹窗/帮助 | 现象 + 操作，最多两句 | 广告拦截器可能拦截登录校验所需的脚本……请在广告拦截器中放行以下规则。 |
+| 报错 | 下一步动作 | 请填写 API 地址与模型名称。 |
 | 关于页 | 身份 + 能力 | Prism 是 Overseas 内置的 AI 概览功能，在 Bing 搜索结果页顶部生成要点摘要。 |
 
 同一个功能在设置页写完整说明，在工具栏面板只写一行结果。场景越窄句子越短，但都不能只剩结论。
@@ -556,82 +1210,27 @@
 省略号只留给进行中的状态（`正在聆听…`、`正在识别…`）。选项选中后需要补填内容时，
 输入框在下方原地出现，不用标点预告。
 
-## 12. 增强功能（v5.16.0）
+### 11.6 需求侧的取舍标准不进界面（2026-12-22 定）
 
-顶级菜单「扩展搜索」，下辖各搜索引擎的适配项。第一项为「夸克搜索 / 免登录搜索」。
+对方在需求里强调的挑选原则（「只展示重要的和最新的」「突出某个字段」）是**给我看的取舍标准**，
+用来决定列出什么、排在哪、给多少篇幅；它不是要展示给用户的信息，**不得变成界面上的徽标、
+标签、加粗或副标题**。界面只呈现事实本身：能力名称、检测结果、说明句，各条目同级同权重。
+如「先进支持」的 24 项，挑了重要与较新的能力上榜，但不给其中任何一项挂「最新 / 重要」标签；
+板块说明也只写它是什么（「浏览器对现代 Web 能力与底层加速的支持情况」），不写挑选口径
+（「只保留重要的…」）。自检：把需求原话里的形容词逐个对照界面，凡是被做成标签 / 徽标 / 强调的，删掉。
+与「不写改动痕迹」同源：**需求怎样塑造了交付物，本身不属于交付物。**
 
-### 12.1 为什么必须跑在页面世界
+## 12. 增强功能
 
-夸克的受限表现是把 `div.pc-s-grid` **从 DOM 里整个移走**（不是隐藏），所以只能拦 `Element.prototype.remove` /
-`removeChild`。content script 默认在隔离世界跑，改原型只改到自己那份，页面照旧删除。
+顶级菜单「增强功能」只保留 Edge 加载项商店的页面增强与离线 CRX 直链工具。
+页面增强仅限 Edge 加载项商店：不在其他网站注入脚本，也不给第三方搜索地址追加绕过登录或风控的参数。
 
-**注入方式用 `<script>` 标签，不用 `content_scripts` 的 `world: "MAIN"`。** 后者在 Chrome 158 上实测
-完全没执行（`window` 标记为空、原型仍是原生），而 `<script>` 方案在 chromium 146 上验证通过。
-
-- `extsearch-boot.js`（隔离世界）：读 `extSearchConfig`，把开关写到 `<html data-extsearch-quark="1">`，
-  同时用 `chrome.runtime.getURL` 注入 `extsearch-main.js`（靠 `web_accessible_resources` 暴露）。
-- `extsearch-main.js`（页面世界）：装 hook，内部**实时读该属性**，不缓存——属性写入是异步的，
-  而拦截点发生在加载后数秒。
-- 脚本开头写 `window.__extsearchMain` 作诊断标记，页面控制台可确认它到底有没有跑。
-
-### 12.2 不要阻止删除，改成删除后恢复
-
-**早期做法的代价**：拦截 `Element.prototype.remove` / `removeChild` 看似最直接，
-但框架卸载组件时走 `removeChild`，拦下来会让它记录「已卸载」而节点仍在，
-接着事件委托指向失效的根 —— 搜索框、回车、联想词、分页会**整片点不动**。
-CloakBrowser 里测不出来，因为正常流程根本不触发那次删除（`blocked: 0`）。
-
-**现在的做法**：
-
-| 步骤 | 做法 |
-|---|---|
-| 放行 | 不碰任何内置原型，`Element.prototype.remove` 保持原生 |
-| 观察 | MutationObserver 看 `removedNodes`，只认 `.pc-s-grid` 且含 ≥3 个外链的 |
-| 判断 | 延迟 400ms：页面出现登录层或「请先登录」才算受限收回 |
-| 恢复 | 节点仍持有内容就直接插回 `.results`；被清空则用最近一次 DOM 快照重建 |
-
-`rememberGrids()` 每 900ms 存一份含结果 grid 的 `outerHTML` 作兜底。
-
-**判断为什么能放宽**：正常卸载不会伴随登录层，所以「无登录层 → 不插手」这一条
-就把误伤的路径全掐掉了，不必再区分 grid 是哪一个。
-
-实测：受限（掐风控 SDK）下仍保住 21 条、无弹窗；正常分页 28→56→76；
-搜索框输入回车跳到「显卡 推荐」；`Element.prototype.remove` 是原生。
-
-### 12.3 只在受限时介入
-
-正常分页时三个 hook 全部放行（实测 `blocked: 0`），加载指示器保留。
-只有检测到「请先登录」占位才清理底部转圈与占位块，避免把正常的加载反馈删掉。
-
-### 12.4 一张卡里的三层文字，各说各的事
-
-**先看标题是什么性质，再决定要不要写卡片说明：**
-
-| 标题性质 | 标题下直接放什么 | 例子 |
-|---|---|---|
-| **对象名**（一个产品、一个站点、一个搜索源） | **直接放选项**，不写说明段 | 「夸克搜索」→ 免登录搜索 |
-| **功能名**（一块能力、一个参数组） | 一句说明它是什么，再接选项 | 「基础选项」→ 在 Bing 搜索结果页顶部展示概览卡片… |
-
-对象名的卡片写背景（「未登录访问时，夸克可能撤回已加载的结果」）是错位的：
-标题说的是"这是什么"，紧接着却在讲"它有什么毛病"，读者的理解路径被打断。
-**这类背景信息交给选项的 `.hint`，长解释交给弹窗。**
-
-三层文字各说各的事：
-
-| 位置 | 只讲 | 反例 |
-|---|---|---|
-| 选项名 | **做什么** | 名称里塞条件：「免登录搜索（需放行广告规则）」 |
-| 选项说明 `.hint` | 效果 + 例外 | 与上一行互为对偶的复述：「开启后保留结果并隐藏提示」接在「夸克会撤回结果」后面 |
-| 卡片说明 `.lead` | 仅当标题是功能名时才用 | 对象名下写背景段 |
-
-**判断方法**：把相邻两行连起来读，后一句若只是前一句的反面，就是重复。
-
-### 12.5 Edge 商店
+### 12.1 Edge 商店
 
 **称谓用 Edge 自己的**：它管浏览器扩展叫「加载项」，页面上所有文案（标题、标签、提示、占位符）
 统一写「加载项」，不写「扩展」。
 
-**「无感下载」开关**（`extSearchConfig.edgeStoreInject`）控制商店页面是否被改造：
+**「无感下载」开关**（`extSearchConfig.edgeStoreInject`）控制商店页面是否被改造（仅作用于 `microsoftedge.microsoft.com/addons/*`，不在其它站点注入）：
 
 | 状态 | 行为 |
 |---|---|
@@ -652,7 +1251,9 @@ https://edge.microsoft.com/extensionwebstorebase/v1/crx
 - `{ID}`：32 位、只含 `a-p`
 - `{PV}`：当前内核版本（`navigator.userAgent` 里的数字），只影响商店发的产物版本
 - 输入框接受**整条商店链接或裸 ID**，正则 `/[a-p]{32}/` 取第一个命中
-- 无效输入隐藏输出行并置 `aria-invalid`
+- 无效输入隐藏输出行，输入框加红描边（`.edge-input.is-invalid`）并在字段下方显示
+  `#edgeErr`（`role="status"`）「未识别到有效的加载项 ID。」；重新输入即清除。只置 `aria-invalid`
+  不给可见反馈的话，点「生成」看起来像没反应（2026-12-23 QA 修）。
 
 实测 `odfafepnkmbhccpbejgmiehpchacaeak`（uBlock Origin）返回 200、
 `application/x-chrome-extension`、6.1MB，`file` 识别为 CRX3。
@@ -671,8 +1272,11 @@ https://edge.microsoft.com/extensionwebstorebase/v1/crx
 3. 复制是 28×28 图标按钮，复制成功切 `.is-done`（绿字 + 淡绿底），1.2s 后复原。
 
 输入容器的聚焦态挂在 `.edge-input:focus-within` 上，内部 `<input>` 自身的边框和内边距清零。
+各主题的字段规则（`.wrap input[type="text"]` 等）特异性高于基础清零，必须另用
+`html[data-ui-theme] .wrap .edge-input input[type="text"]`（含 `:hover` / `:focus`）把内部输入框的
+边框、底色与 `box-shadow` 再清一次——否则 Acorn / Immersive 会在容器里多画一层底色与焦点环（重影）。
 
-### 12.6 商店页面本身也要改（`edge-store.js`）
+### 12.2 商店页面本身也要改（`edge-store.js`）
 
 设置页只是离线工具，真正省事的是**直接在商店页面上改**。`edge-store.js` 是内容脚本，
 匹配 `https://microsoftedge.microsoft.com/addons/*`，移植自 `edge-addons-crx-fetcher.user.js`：
@@ -737,15 +1341,9 @@ SPA 重渲染会还原 React 的属性，所以用 `MutationObserver` + 2s 轮�
 实测：收起时说明文字到卡片底 21px（= padding 20 + 边框 1）；
 展开时结果块到卡片底 21px、说明文字到结果块 20px。三处节距一致。
 
-### 12.6 温馨提示
-
-开启开关时弹出，列出三条广告拦截放行规则并提供一键复制。
-这不是可选的说明：夸克把登录校验依赖挂在 `px.effirst.com` / `g.alicdn.com` 上，
-被 EasyList China 之类规则拦掉后表现为「能出第一页、翻不动」，用户会误以为是本功能失效。
-
 ## 13. 新标签页双引擎（v5.9.1）
 
-侧栏顶级项「新标签页」，不归「扩展搜索」管。
+顶栏导航顶级项「新标签页」，不归「扩展搜索」管。
 
 ### 13.1 配置集中在 engines.js
 
@@ -841,7 +1439,7 @@ HTML 里的占位符与 Logo 标题副本也一并删掉，改由脚本在首帧
 **这个接口对 UA 敏感**：不带浏览器 UA 的请求返回 200 但空 body，用 curl 验证时要带 UA。**它的首页 `so.toutiao.com/` 会跳到 `www.toutiao.com`**，
 所以"空搜索框点 Logo"落到的是头条首页而不是搜索页——与其它引擎的 `home` 语义一致，不需要特别处理。
 
-AI抖音的 `suffix` 按当前分类追加 `&pd=general|ai_search|video|live|user`；「AI抖音免登录」开关再决定是否追加 `&in_tfs=PC`。
+AI抖音的 `suffix` 按当前分类追加 `&pd=general|ai_search|video|live|user`；不追加任何登录或风控参数。
 `darkLogo: true` 标记该图标主体偏暗（深蓝到黑），深色模式下由 `#search-logo.is-dark-mark` 提亮 `brightness(2) saturate(1.15)`。
 
 切换引擎时，`renderCategories()` 按新引擎的 `categories` 重建按钮：键序、文案、图标都从这一条记录取。
@@ -981,16 +1579,18 @@ Content-Type: multipart/form-data
 
 ## 14. 语音搜索的 CSP 前提
 
-语音有两种传输：`multipart`（整段上传，走 `https:`）与 `azure-ws`（WebSocket，走 `wss:`）。
+语音有两种传输：`multipart`（整段上传，走 `http:` / `https:`）与 `azure-ws`（WebSocket，走 `ws:` / `wss:`）。
 供应商与端点在 `voice.js` 的配置表里，**包内只预置公开服务**；端点由用户导入，文档不记录具体地址。
+导入时按传输类型校验协议：`multipart` 只收 `http(s)://`，`azure-ws` 只收 `ws(s)://`；
+本地部署的语音服务通常不配证书，可直接填 `http://` / `ws://` 端点（`ws://` 不发 host 权限申请）。
 
-**`connect-src` 必须显式包含 `wss:`**，否则流式供应商连不上：
+**`connect-src` 必须显式包含 `wss:` 与 `ws:`**，否则流式供应商连不上：
 
 ```
-connect-src 'self' https: http: wss:;
+connect-src 'self' https: http: wss: ws:;
 ```
 
-`https:` 只匹配 https 协议，**不覆盖 wss**。少了 `wss:` 时，握手在扩展页被 CSP 直接拦下，
+`https:` 只匹配 https 协议，**不覆盖 wss**；`http:` 同理不覆盖 `ws`。少了 `wss:` 时，握手在扩展页被 CSP 直接拦下，
 表现就是「语音服务连接失败」，而且控制台只会留一行 `Connecting to 'wss://...'`，看不出是被拦的。
 
 对照实验能一眼分清：
@@ -1019,31 +1619,66 @@ connect-src 'self' https: http: wss:;
 | `li.tag` | 联想来源（「由 Bing/夸克 提供联想支持」） | 联想词之后 |
 | `li.tr-tag` | 译文来源（「由 Index-Translate 提供翻译支持」） | 译文项之后 |
 
-**两者的底部留白都会和外层 `.sug` 的 `padding: 4px` 叠加**，必须一起压住：
+**全部几何走 `--ui-sug-*` 令牌 + `calc` 推导，主题里不写字面几何**（2026-12-22 重做）：
+之前把各主题的容器内边距（4/6/8px）、行内边距、来源行间距和末行负外边距分别写死，
+换主题或改内边距时“署名”距底就会对不上（Chrome/Acorn/Immersive 末行间距一度被写成 0，
+署名离底多出一截）。现在这些值集中在令牌里：
+
+| 令牌 | Fluent | Chrome | Acorn | Immersive | 用途 |
+|---|---|---|---|---|---|
+| `--ui-sug-pad` | 4px | 8px | 6px | 8px | 容器四周内边距 |
+| `--ui-sug-radius` | 8px | 16px | 18px | 24px | 浮层外圆角 |
+| `--ui-sug-item-radius` | 6px | 999px | 12px | 999px | 普通联想行圆角 |
+| `--ui-sug-item-pad-x` | 16px | 16px | 14px | 16px | 联想行左右内边距；来源行共用，文字左对齐 |
+| `--ui-sug-item-pad-y` | 7px | 9px | 8px | 9px | 普通联想行上下内边距 |
+| `--ui-sug-tr-radius` | 6px | 12px | 12px | 16px | 译文块圆角（译文项上角 + 来源行下角） |
+| `--ui-sug-badge-radius` | 4px | 999px | 999px | 999px | 译文方向徽标圆角 |
+| `--ui-sug-tag-pad-y` | 7px | 7px | 7px | 7px | 来源行上下内边距 |
+
+页面只写一次公式，主题只覆写令牌：
 
 ```css
-.sug li.tag, .sug li.tr-tag { padding: 7px 16px; }
-.sug li.tag:last-child, .sug li.tr-tag:last-child { margin-bottom: -4px; }
-.sug li.tr-tag:not(:last-child) { margin-bottom: 5px; border-bottom: 1px solid var(--stroke); border-radius: 6px; }
+.search {
+  --search-border: 1px;
+  border: var(--search-border) solid var(--stroke-strong);
+}
+.sug {
+  left: calc(-1 * var(--search-border)); right: calc(-1 * var(--search-border));
+  top: calc(100% + 6px + var(--search-border));
+  padding: var(--ui-sug-pad); border-radius: var(--ui-sug-radius);
+}
+.sug li { padding: var(--ui-sug-item-pad-y) var(--ui-sug-item-pad-x); border-radius: var(--ui-sug-item-radius); }
+.sug li.tr-sug { border-radius: var(--ui-sug-tr-radius) var(--ui-sug-tr-radius) 0 0; }
+.sug li.tr-tag {
+  margin: 0;
+  padding: var(--ui-sug-tag-pad-y) var(--ui-sug-item-pad-x);
+  border-radius: 0 0 var(--ui-sug-tr-radius) var(--ui-sug-tr-radius);
+}
+.sug li.tr-tag:not(:last-child) { margin-bottom: calc(var(--ui-sug-pad) + 1px); }
+.sug li.tag { margin-top: var(--ui-sug-pad); padding: var(--ui-sug-tag-pad-y) var(--ui-sug-item-pad-x); }
 ```
 
-**三条规则对应三种情形**：
+- **外框留白统一归容器内边距**：所有行（联想词、译文项、来源行）都住在容器的 `padding: var(--ui-sug-pad)` 里，
+  首行与末行一视同仁，四边留白恒等（Fluent 4 / Chrome·Immersive 8 / Acorn 6）。**不允许给末行写负外边距
+  去抵容器内边距**——那会让带译文 / 来源行的下拉底部贴边、上下留白不对称，而纯联想列表四边对称，
+  同一种浮层出现两种布局行为（2026-12-23 改回统一规则）。
+- **块与块之间的间距只由 `:not(:last-child)` 或下一块的上间距给出**：译文组之后接联想词时
+  `tr-tag:not(:last-child)` 给 `margin-bottom: calc(var(--ui-sug-pad) + 1px)` 并补下边框；
+  它是最后一行时 `margin-bottom: 0`，底部留白交给容器内边距。联想来源行由 `margin-top: var(--ui-sug-pad)`
+  与上方联想词隔开。任何组合（仅译文 / 译文 + 联想 / 联想 + 来源 / 纯联想）四边留白都相等。
+- **下拉与搜索框按外缘对齐、距框底恒为 6px**：`.sug` 绝对定位的包含块是 `.search` 的 padding box（不含 1px 边框），
+  直接写 `left: 0; right: 0; top: calc(100% + 6px)` 会让下拉左右各缩进 1px、缝少 1px。边框宽度收进
+  `--search-border`，`.sug` 左右各外扩一个边框宽度、`top` 加上同一个宽度；主题只改边框颜色（Chrome 为透明边），
+  不重写 `.sug` 的 left / right / top。
+- **来源行与联想词的左右对齐**：两者共用 `--ui-sug-item-pad-x`（Acorn 14px 也自动一致）。
+- **译文块的圆角成组**：译文首项 `li.tr-sug` 只圆上角、来源行 `li.tr-tag` 只圆下角，
+  半径同取 `--ui-sug-tr-radius`，衔接处是直角；后面接联想词时补下边框与间距，不接时四边由容器内边距收口。
+- **联想来源行 `li.tag`**：只画顶部分隔线 + `margin-top: var(--ui-sug-pad)`，不再写圆角、也不参与贴底。
+- **`fitRows()` 自适应**：容器内边距/边框从 `getComputedStyle(sug)` 读，来源行高度由
+  `outerH()` 计入上下 margin（只有 `tr-tag:not(:last-child)` 与 `li.tag` 带正 margin），不写死数字。
 
-| 情形 | 处理 |
-|---|---|
-| 后面还有联想词 | `margin-bottom: 5px` + 下边框 + 圆角，做成独立小块 |
-| 它是最后一项 | `margin-bottom: -4px` 抵掉容器内边距，文字上下各 8px |
-| 联想来源行 `li.tag` | 永远在最后，只按第二种处理 |
-
-**5px 的来历**：译文块到下拉上边框的距离是 `4px 内边距 + 1px 边框`，下方要与它对齐，
-所以 `margin-bottom` 取 5px。视觉上两块仍然是分开的（靠下边框 + 圆角），不是靠间距。
-
-**为什么光靠间距不够**：译文块和选中态联想词用的是同一个 `--accent-soft` 底色，
-白缝在同色块之间几乎看不见。必须加**下边框 + 圆角**让译文块有明确收尾。
-`margin` 只作用在译文块自己身上，不影响联想词的内边距。
-
-`li.tr-tag` 原来 `margin-bottom: 6px` + `padding-bottom: 8px`，加容器 4px = **18px**；
-顶部只有 `4 + 7 = 11px`。改完实测上 5 / 下 5。
+**下拉滚动条**：`.sug` 自身也会滚动（联想词多或窗口较矮），滚动条同样细且跟随主题描边色
+（`scrollbar-width: thin` + `var(--stroke-strong)` 滑块），不能只给 `.tr-sug-text` 写。
 
 **排查教训**：看到「由 xxx 提供翻译支持」时不要想当然去改 `li.tag`——
 带「翻译」二字的是 `li.tr-tag`，两个类的规则互不覆盖。
@@ -1112,9 +1747,20 @@ connect-src 'self' https: http: wss:;
 三个输入框（名称 / 网址 / 图标）都绑了 `input` 事件，180ms 防抖后重绘。
 图片加载失败会沿候选列表往下试，全失败才退回首字。
 
+### 16.4 条目管理菜单
+
+磁贴右上角 `⋮` 打开 `#shortcut-menu`（编辑 / 上移 / 下移 / 删除，删除为危险项）。
+
+- **不能执行的项置灰禁用**：第一条的「上移」、最后一条的「下移」加 `disabled`，
+  走 `opacity: var(--ui-disabled-opacity); pointer-events: none`，不响应主题悬停规则。
+  让用户点了没反应是最差的反馈（2026-12-23 QA 修）。
+- 「上移 / 下移」只交换两条书签的排序值 `o`，不移动书签树位置。
+- 保存校验失败（非法网址 / 排序非数字）不关闭弹窗，错误写在 `#sc-tip`（危险色），
+  例如「请输入有效的 http(s) 网址」。
+
 ## 17. 设置页的显隐依赖「开关状态」
 
-侧栏 Prism 分区按 `prismConfig.enabled` 显隐。这里有两个必须守住的点：
+顶栏导航的 Prism 分区按 `prismConfig.enabled` 显隐。这里有两个必须守住的点：
 
 **一、同名函数会互相覆盖。** `prism-options.js` 里曾同时存在：
 
@@ -1124,7 +1770,7 @@ function pick(v) { return v === 'quark' || v === 'yuanbao' ? v : 'bing'; }  // �
 ```
 
 后者覆盖前者，于是所有 `pick(legacy, ['enabled','maxPoints'])` 都返回字符串 `'bing'`，
-`si.enabled` 恒为 false —— **Prism 开着，侧栏却永远不出现**。
+`si.enabled` 恒为 false —— **Prism 开着，顶栏却永远不出现**。
 在功能面板里关一次再开一次，走的是 `storage.onChanged` 那条不经过 `pick` 的路径，才显示出来。
 
 引擎白名单已改名 `pickEngine`。**同一个作用域里出现两个同名函数声明，后面的静默覆盖前面的，
@@ -1152,13 +1798,13 @@ var legacy = Object.assign({}, res.siConfig || {}, res.prismConfig || {});
 | 卡 | 开关 | 写入 |
 |---|---|---|
 | Prism | Prism / 深度概览 | `prismConfig` / `prismDeepConfig` |
-| 新标签页 | 语音输入 / 隐藏快捷方式 | `voiceConfig` / `extSearchConfig` |
-| 增强功能 | 无感下载 / 免登录搜索 | `extSearchConfig` |
+| 新标签页 | 语音输入 / 快捷方式 | `voiceConfig` / `extSearchConfig` |
+| 增强功能 | 无感下载 | `extSearchConfig` |
 
 加「打开设置」共 3 类可交互元素。旧的 AI 卡片（只能跳转）已移除。
 
-**默认值**：无感下载 `!== false`（默认开），免登录搜索 `!!`（默认关），
-语音输入 `!== false`（默认开）。默认值与设置页保持一致，不要在弹窗里另立一套。
+**默认值**：无感下载 `!== false`（默认开），语音输入 `!== false`（默认开），快捷方式 `showShortcuts` `!!`（默认关，首次开启才创建
+`Tab-Bookmark` 文件夹）。默认值与设置页保持一致，不要在弹窗里另立一套。
 
 **关掉的功能在界面上不留残影。** `voiceConfig.enabled = false` → 新标签页搜索框右侧
 不再出现麦克风，同一个位置换成搜索按钮（提交表单）；设置页的「语音输入」分区一起隐藏。
@@ -1166,7 +1812,7 @@ var legacy = Object.assign({}, res.siConfig || {}, res.prismConfig || {});
 
 **缩进只给从属项**：`.top-card .row.sub { padding-left: 32px }`。
 不能写成 `.top-card .row`——那会把卡片下的主项也缩进一级，
-看起来像挂在标题下面的子项（深度概览 是子项，无感下载 / 免登录搜索不是）。
+看起来像挂在标题下面的子项（深度概览 是子项，无感下载不是）。
 
 ## 19. 无障碍与可访问性基线（v5.19.3）
 
@@ -1174,7 +1820,7 @@ var legacy = Object.assign({}, res.siConfig || {}, res.prismConfig || {});
 
 **焦点顺序**
 
-- 设置页侧栏 `nav.side a` 必须有 `href` 才能进入 Tab 序列；点击由脚本接管
+- 设置页顶栏导航 `nav.tabs a` 必须有 `href` 才能进入 Tab 序列；点击由脚本接管
   （`preventDefault` + `history.replaceState`），不要靠 `tabindex` 强行补。
 - 当前分区用 `aria-current="page"` 标注，其余项写 `"false"`。视觉选中态仍由 `.on` 控制。
 
@@ -1189,7 +1835,7 @@ var legacy = Object.assign({}, res.siConfig || {}, res.prismConfig || {});
 **开关与输入**
 
 - 开关的 `<label>` 若只包住轨道、没有文字，必须给 `input` 补 `aria-label`
-  （Prism / 深度概览 / 无感下载 / 免登录搜索四个）。
+  （Prism / 深度概览 / 语音输入 / 快捷方式 / 无感下载）。
 - 联想框用 `role="combobox" aria-autocomplete="list" aria-controls="sug" aria-expanded`，
   下拉 `role="listbox"`，可选项 `role="option"` + `aria-selected`；
   翻译中/失败项写 `aria-disabled="true"`，来源说明行写 `role="presentation"`。

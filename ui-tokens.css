@@ -42,10 +42,12 @@
   --ui-accent: #0078d4;
   --ui-accent-hover: #005fb8;
   --ui-accent-soft: rgba(0, 120, 212, 0.10);
+  --ui-accent-soft-2: rgba(0, 120, 212, 0.18);
   --ui-on-accent: #ffffff;
 
   --ui-danger: #c42b1c;
   --ui-ok: #107c5a;
+  --ui-warn: #9d5d00;
 
   /* 品牌标识渐变（Prism mark） */
   --ui-mk-1: #26418F;
@@ -97,6 +99,97 @@
   --ui-icon-lg: 32px;      /* 页头品牌图标 */
   --ui-icon-mark: 24px;    /* 面板页头 logo */
 
+  /* ---------- 组件令牌（设置页与弹窗共用；各外观风格在 themes.css 覆盖） ---------- */
+  /* 设置行：分隔线 + 行内边距；无分隔线的风格改用行悬浮底色 */
+  --ui-row-divider: 1px solid var(--ui-stroke);
+  --ui-row-pad-y: var(--ui-gap-title);
+  --ui-row-pad-x: 0px;
+  --ui-row-min-h: 0px;
+  --ui-row-hover-bg: transparent;
+  --ui-row-hover-radius: 0px;
+  --ui-row-label-weight: 400;
+  --ui-row-gutter: 0px;                      /* 弹窗等窄容器里，行块与卡片边的留白；无分隔线风格为 8px */
+  --ui-row-gap: 0px;                         /* 行块之间的间距：分隔线风格为 0；无分隔线风格留出底色块之间的空隙 */
+
+  /* 选择器（自定义下拉）：触发器复用 --ui-field-*；菜单 / 选项由这组令牌决定 */
+  --ui-select-menu-bg: var(--ui-surface);
+  --ui-select-menu-border: 1px solid var(--ui-stroke-strong);
+  --ui-select-menu-radius: 8px;
+  --ui-select-menu-shadow: 0 8px 24px rgba(0, 0, 0, 0.14), 0 0 2px rgba(0, 0, 0, 0.10);
+  --ui-select-menu-pad: 4px;
+  --ui-select-menu-gap: 4px;
+  --ui-select-option-h: 34px;
+  --ui-select-option-pad-x: 10px;
+  --ui-select-option-pad-y: 6px;
+  --ui-select-option-radius: 4px;
+  --ui-select-option-hover-bg: var(--ui-surface-muted);
+  --ui-select-option-on-bg: var(--ui-surface-muted);
+  --ui-select-option-on-color: var(--ui-text);
+  --ui-select-option-on-weight: 600;
+  --ui-select-check-color: var(--ui-accent);
+  --ui-disabled-opacity: 0.4;                /* 禁用态整体透明度（WinUI / HarmonyOS 40%，Chrome 38%，Acorn 50%） */
+  --ui-weight-heading: 600;                  /* 标题字重（Fluent / Acorn 600；Chrome / Immersive 500） */
+
+  /* 开关：轨道尺寸与边框、滑块直径（未选 / 选中）、滑块中心到轨道边的距离 */
+  --ui-switch-w: 40px;
+  --ui-switch-h: 20px;
+  --ui-switch-radius: 10px;
+  --ui-switch-border: 1px solid var(--ui-text-2);
+  --ui-switch-off-bg: transparent;
+  --ui-switch-thumb: 12px;
+  --ui-switch-thumb-on: 12px;
+  --ui-switch-edge: 9px;
+  --ui-switch-off-thumb: var(--ui-text-2);
+  --ui-switch-thumb-shadow: none;
+  --ui-switch-on-bg: var(--ui-accent);
+  --ui-switch-on-border: var(--ui-accent);
+  --ui-switch-on-thumb: #ffffff;
+  --ui-switch-hover-border: var(--ui-text);
+  --ui-switch-focus: 2px solid var(--ui-text);
+
+  /* 按钮 */
+  --ui-btn-h: var(--ui-control-h);
+  --ui-btn-radius: var(--ui-radius-control);
+  --ui-btn-pad-x: var(--ui-pad-button);
+  --ui-btn-weight: 400;
+  --ui-btn-min-w: 0px;                       /* Chrome cr-button 最小宽 5.14em */
+  --ui-btn-border: var(--ui-field-border);
+  --ui-btn-border-hover: var(--ui-field-border-strong);
+
+  /* 输入控件 */
+  --ui-field-h: var(--ui-control-h);
+  --ui-field-radius: var(--ui-radius-control);
+  --ui-field-focus-ring: 0 0 0 1px var(--ui-accent);
+
+  /* 卡片 / 导航 / 其它 */
+  --ui-card-radius: var(--ui-radius-card);
+  --ui-card-shadow: none;
+  --ui-card-shadow-hover: none;              /* Acorn level-4 悬浮阴影（深浅各一档） */
+  --ui-card-icon-size: var(--ui-icon-lg);
+  --ui-card-icon-radius: 10px;
+  --ui-preview-radius: 10px;
+  --ui-savebar-radius: var(--ui-radius-card);
+  /* 顶栏导航：Fluent 与搜索分类条（.cat-bar）同形——8px 圆角容器、6px 圆角条目、30px 项高 */
+  --ui-nav-radius: 8px;
+  --ui-nav-item-radius: 6px;
+  --ui-nav-item-pad-x: var(--ui-pad-button);
+  --ui-nav-item-pad-y: 5px;
+  --ui-nav-hover-bg: var(--ui-surface-muted);
+  --ui-nav-on-bg: var(--ui-accent-soft);
+  --ui-nav-on-color: var(--ui-accent);
+  --ui-nav-on-weight: 600;
+  --ui-nav-on-shadow: inset 0 0 0 1px var(--ui-accent-soft-2);
+
+  /* 联想下拉：容器与行的几何集中在令牌里；末行距底、来源行间距全部由这些值推导（见 newtab.html .sug） */
+  --ui-sug-pad: 4px;                         /* 容器四周内边距（Fluent 4 / Chrome 8 / Acorn 6 / Immersive 8） */
+  --ui-sug-radius: 8px;                      /* 浮层外圆角 */
+  --ui-sug-item-radius: 6px;                 /* 普通联想行圆角 */
+  --ui-sug-item-pad-x: 16px;                 /* 行左右内边距；来源行共用，文字左对齐 */
+  --ui-sug-item-pad-y: 7px;                  /* 普通联想行上下内边距 */
+  --ui-sug-tr-radius: 6px;                   /* 译文块（译文项上角 + 来源行下角）圆角 */
+  --ui-sug-badge-radius: 4px;                /* 译文方向徽标圆角 */
+  --ui-sug-tag-pad-y: 7px;                   /* 来源行（译文来源 / 联想来源）上下内边距 */
+
   /* ---------- 字体栈 ---------- */
   --ui-font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI",
              "Microsoft YaHei UI", "Noto Sans CJK SC", system-ui, sans-serif;
@@ -123,6 +216,7 @@
     --ui-field-bg: #313131;
     --ui-field-border: #4a4a4a;
     --ui-field-border-strong: #9a9a9a;
+    --ui-select-menu-shadow: 0 8px 24px rgba(0, 0, 0, 0.50), 0 0 2px rgba(0, 0, 0, 0.40);
 
     --ui-text: #ffffff;
     --ui-text-2: #d6d6d6;
@@ -131,10 +225,12 @@
     --ui-accent: #60cdff;
     --ui-accent-hover: #8edcff;
     --ui-accent-soft: rgba(96, 205, 255, 0.12);
+    --ui-accent-soft-2: rgba(96, 205, 255, 0.20);
     --ui-on-accent: #0b3a52;
 
     --ui-danger: #ff99a4;
     --ui-ok: #6bd4ab;
+    --ui-warn: #f2c661;
 
     --ui-mk-1: #3E5FBE;
     --ui-mk-2: #5B7BD8;

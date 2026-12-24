@@ -2,16 +2,20 @@
   "manifest_version": 3,
   "default_locale": "zh_CN",
   "name": "__MSG_extName__",
-  "version": "1.0.0",
+  "version": "1.9.0",
   "description": "__MSG_extDescription__",
   "permissions": [
     "bookmarks",
     "favicon",
     "declarativeNetRequestWithHostAccess",
-    "storage"
+    "privacy",
+    "storage",
+    "proxy",
+    "identity",
+    "identity.email"
   ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; img-src 'self' https: http: data:; connect-src 'self' https: http: wss:;"
+    "extension_pages": "script-src 'self'; object-src 'self'; base-uri 'self'; img-src 'self' https: http: data:; connect-src 'self' https: http: wss: ws:;"
   },
   "chrome_url_overrides": {
     "newtab": "newtab.html"
@@ -30,16 +34,6 @@
         "prism-content.css"
       ],
       "run_at": "document_idle",
-      "all_frames": false
-    },
-    {
-      "matches": [
-        "https://*.quark.cn/*"
-      ],
-      "js": [
-        "extsearch-boot.js"
-      ],
-      "run_at": "document_start",
       "all_frames": false
     },
     {
@@ -81,15 +75,5 @@
     "32": "icons/prism-32.png",
     "48": "icons/prism-48.png",
     "128": "icons/prism-128.png"
-  },
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "extsearch-main.js"
-      ],
-      "matches": [
-        "https://*.quark.cn/*"
-      ]
-    }
-  ]
+  }
 }

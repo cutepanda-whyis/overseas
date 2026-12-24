@@ -299,9 +299,13 @@
     });
     if (!out.id || !/^[a-z0-9][a-z0-9_-]{1,31}$/i.test(String(out.id))) return null;
     if (BUILTIN.indexOf(out.id) >= 0) return null;              // 不得覆盖内置项
-    if (!out.endpoint || !/^(https|wss):\/\//i.test(String(out.endpoint))) return null;
     if (out.kind !== 'multipart' && out.kind !== 'azure-ws') return null;
-    if (!out.label) out.label = out.id;
+    // multipart 走 fetch（http / https），azure-ws 走 WebSocket（ws / wss）；本地部署通常不配证书，两种协议都放行
+    var ep = String(out.endpoint || '');
+    if (out.kind === 'multipart' ? !/^https?:\/\//i.test(ep) : !/^wss?:\/\//i.test(ep)) return null;
+    // 名称只当纯文本用：去掉尖括号 / 引号等标记字符并限长，防导入的 JSON 污染设置页下拉
+    var cleanLabel = String(out.label == null ? '' : out.label).replace(/[<>&"'`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    out.label = cleanLabel || String(out.id);
     if (out.auth && typeof out.auth !== 'object') delete out.auth;
     if (out.params && typeof out.params !== 'object') delete out.params;
     if (out.maxBytes !== undefined) out.maxBytes = Math.max(1024, Number(out.maxBytes) || 0) || undefined;

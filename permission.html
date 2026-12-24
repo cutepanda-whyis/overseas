@@ -23,15 +23,15 @@
   .card {
     width: min(480px, 86vw);
     padding: var(--ui-gap-section);
-    border-radius: var(--ui-radius-card);
+    border-radius: var(--ui-card-radius);
     background: var(--ui-surface);
     border: 1px solid var(--ui-stroke);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, .06), 0 0 1px rgba(0, 0, 0, .05);
+    box-shadow: var(--ui-card-shadow);
     text-align: center;
   }
   h1 {
     font-size: var(--ui-fs-page); line-height: var(--ui-lh-page);
-    font-weight: 600; letter-spacing: -.01em;
+    font-weight: var(--ui-weight-heading); letter-spacing: -.01em;
     margin: 0 0 var(--ui-gap-title);
   }
   p {
@@ -40,44 +40,41 @@
     margin: 0 0 var(--ui-gap-section);
   }
   button {
-    height: var(--ui-control-h);
-    padding: 0 var(--ui-pad-button);
+    height: var(--ui-btn-h);
+    padding: 0 var(--ui-btn-pad-x);
     border: 1px solid transparent;
-    border-radius: var(--ui-radius-control);
+    border-radius: var(--ui-btn-radius);
     background: var(--ui-accent);
     color: var(--ui-on-accent);
     font-family: inherit;
     font-size: var(--ui-fs-body);
+    font-weight: var(--ui-btn-weight);
     cursor: pointer;
     transition: background-color .1s ease;
   }
   button:hover { background: var(--ui-accent-hover); }
-  button:disabled { opacity: .6; cursor: default; }
+  button:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+  button:disabled { opacity: var(--ui-disabled-opacity); cursor: default; }
   #msg {
     margin-top: var(--ui-gap-card);
     font-size: var(--ui-fs-caption); line-height: var(--ui-lh-caption);
-    color: var(--ui-ok);
+    color: var(--ui-text-2);
     min-height: var(--ui-lh-caption);
+    text-wrap: balance;
+    overflow-wrap: anywhere;
   }
-  @media (prefers-color-scheme: dark) {
-    .card {
-      background: var(--ui-surface);
-      border-color: var(--ui-stroke);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, .30), 0 0 1px rgba(0, 0, 0, .34);
-    }
-    p { color: var(--ui-text-2); }
-    button { background: var(--ui-accent); color: var(--ui-on-accent); }
-    button:hover { background: var(--ui-accent-hover); }
-    #msg { color: var(--ui-ok); }
-  }
+  #msg[data-tone="ok"] { color: var(--ui-ok); }
+  #msg[data-tone="err"] { color: var(--ui-danger); }
 </style>
+<link rel="stylesheet" href="themes.css">
+<script src="theme.js"></script>
 </head>
 <body>
   <div class="card">
     <h1>需要麦克风权限</h1>
     <p>语音搜索需要麦克风权限。点击下方按钮，在浏览器弹窗中允许访问。</p>
-    <button id="grant" type="button">允许麦克风</button>
-    <div id="msg"></div>
+    <button id="grant" class="primary" type="button">允许麦克风</button>
+    <div id="msg" role="status"></div>
   </div>
   <script src="permission.js"></script>
 </body>

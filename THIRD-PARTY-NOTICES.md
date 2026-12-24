@@ -2,7 +2,7 @@
 
 Overseas 的界面、图标与代码由开发者自行设计与实现。它本身不提供搜索、翻译或 AI 能力，这些能力来自下列第三方服务。本页说明：用到了谁的服务、界面上的标识属于谁、以及本项目与这些公司是什么关系。
 
-最后更新：2026-12-09
+最后更新：2026-12-24
 
 ---
 
@@ -11,8 +11,9 @@ Overseas 的界面、图标与代码由开发者自行设计与实现。它本�
 本扩展**不包含任何第三方开源代码**。
 
 - 没有打包任何开源库（无 npm 依赖、无 CDN 引用、无压缩合并的第三方脚本）；
-- 全部 JavaScript / CSS / HTML 为手写，图标为手绘 SVG 路径；
-- 因此不涉及 MIT / Apache / BSD / GPL 等许可的署名义务。
+- 全部 JavaScript / CSS / HTML 为手写；设置页「关于 · Browser Info」的浏览器与系统标识、「设置 → 外观」的风格卡标识
+  使用现成品牌图形（来源与归属见第三节），其余图标为自绘 SVG 路径；
+- 除此之外不涉及 MIT / Apache / BSD / GPL 等许可的署名义务。
 
 如果你在扩展里发现疑似来自开源项目的代码，请通过下方方式告知，会立即核实并补上相应声明。
 
@@ -26,7 +27,7 @@ Overseas 的界面、图标与代码由开发者自行设计与实现。它本�
 |---|---|---|
 | Bing 搜索、联想 | Microsoft | 搜索引擎、联想词 |
 | DeepSeek / OpenAI 语音识别 | 各自运营方 | 语音输入（需你自备密钥） |
-| Microsoft Edge 加载项商店 | Microsoft | 检查扩展更新、获取安装包 |
+| Microsoft Edge 加载项商店 | Microsoft | 在商店页替换「获取」按钮、读取加载项名称与版本生成直链文件名 |
 | 夸克搜索 | 阿里巴巴（夸克） | 搜索引擎、联想词 |
 | 元宝搜索 | 腾讯 | 搜索引擎、联想词 |
 | 头条搜索 | 字节跳动 | 搜索引擎、联想词 |
@@ -46,7 +47,7 @@ Overseas 的界面、图标与代码由开发者自行设计与实现。它本�
 
 ## 三、界面上的名称与标识
 
-搜索框左侧、类别栏与设置页会出现下列名称和图形，它们**仅用于标识当前正在使用的服务**，方便你一眼看出请求会发往哪里：
+搜索框左侧、类别栏、设置页与「设置 → 外观」会出现下列名称和图形。它们**仅用于标识当前正在使用的服务、浏览器环境，或说明界面风格参考的公开设计体系**，方便你一眼看出请求会发往哪里、界面风格参考了哪套设计语言：
 
 | 标识 | 权利人 |
 |---|---|
@@ -55,8 +56,33 @@ Overseas 的界面、图标与代码由开发者自行设计与实现。它本�
 | 元宝图标与名称 | 腾讯 |
 | 头条搜索图标与名称 | 字节跳动 |
 | AI抖音图标与名称 | 字节跳动 |
+| Chrome、Chromium、ChromeOS 图形 | Google LLC |
+| Microsoft Edge、Windows 图形 | Microsoft Corporation |
+| Firefox 图形 | Mozilla Foundation |
+| Safari、macOS / iOS 图形（Apple 标志） | Apple Inc. |
+| Opera 图形 | Opera Software |
+| 华为浏览器（华为花瓣）、HarmonyOS 字标 | 华为技术有限公司 |
+| Ladybird、LibWeb 标识（官方 logomark） | Ladybird Browser Initiative |
+| Linux 企鹅（Tux）图形 | Larry Ewing / Linux 社区 |
+| Android 机器人图形 | Google LLC |
+| Microsoft 四格徽标、"Microsoft Fluent 2" 名称 | Microsoft Corporation |
+| Chrome 圆形徽标、"Material Design 3" 名称 | Google LLC |
+| Firefox 徽标、"Firefox Project Nova" 名称 | Mozilla Foundation |
+| HarmonyOS 徽标、"HarmonyOS 7 沉浸光感" 名称 | 华为技术有限公司 |
 
-这些标识是各自权利人的商标或商业标识。本项目**未与上述任何公司建立合作、赞助或背书关系**，也不代表它们。标识按原样呈现，未作改动；若权利人认为使用方式不当，联系后会立即调整或移除。
+「设置 → 外观」的 Fluent、Chrome、Acorn、Immersive Live 四张风格卡分别参考 Microsoft Fluent 2、
+Material Design 3、Firefox Project Nova、HarmonyOS 7 沉浸光感 的公开视觉特征；卡片上的厂商徽标与
+设计体系名称仅用于说明风格来源。各风格的界面实现由本项目独立编写，未使用上述公司的软件组件、代码、
+字体或官方主题包；卡片上的「依据 <设计体系名>」署名只说明界面参考了对应的公开设计特征，不代表通过了任何官方认证、
+兼容性测试或质量认可。
+
+「关于 · Browser Info」的浏览器与系统标识取自现成开源图标集：SVG Logos（`gilbarbara/logos`，CC0-1.0）与
+Material Design Icons（Pictogrammers，Apache-2.0），经 Iconify 获取；仅用于标识当前浏览器与操作系统，
+未改动图形（仅将单色标识的填充设为 `currentColor` 以跟随深浅色主题）。
+Ladybird 的标识取自 Ladybird 官方仓库 `LadybirdBrowser/ladybird`（BSD-2-Clause）的
+`Base/res/ladybird/about-pages/logomark-dark.svg`，内联进页面并只把渐变 id 改名避免冲突，图形本身未改动。
+
+这些名称与标识是各自权利人的商标、商业标识或设计体系名称。本项目**未与上述任何公司建立合作、赞助、授权或背书关系**，也不代表或声称获得它们的认可。标识图形取自公开的品牌图标资料，按原样呈现，未作改动；若权利人认为使用方式不当，联系后会立即调整或移除。
 
 其余图形为开发者原创：
 

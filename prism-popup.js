@@ -63,10 +63,8 @@
 
   function renderExt(cfg) {
     var c = cfg || {};
-    $('hideShortcuts').checked = !!c.hideShortcuts;              // 默认显示
+    $('showShortcuts').checked = !!c.showShortcuts;              // 默认关
     $('edgeStoreInject').checked = c.edgeStoreInject !== false;   // 默认开
-    $('quarkNoLogin').checked = !!c.quarkNoLogin;                // 默认关
-    $('douyinNoLogin').checked = !!c.douyinNoLogin;              // 默认关
   }
 
   chrome.storage.local.get(['prismConfig', 'prismDeepConfig', 'siConfig', 'siDeepConfig', 'voiceConfig', EXT_KEY], function (res) {
@@ -118,10 +116,8 @@
       });
     });
   });
-  $('hideShortcuts').addEventListener('change', function (e) { updateExt('hideShortcuts', e.target.checked); });
+  $('showShortcuts').addEventListener('change', function (e) { updateExt('showShortcuts', e.target.checked); });
   $('edgeStoreInject').addEventListener('change', function (e) { updateExt('edgeStoreInject', e.target.checked); });
-  $('quarkNoLogin').addEventListener('change', function (e) { updateExt('quarkNoLogin', e.target.checked); });
-  $('douyinNoLogin').addEventListener('change', function (e) { updateExt('douyinNoLogin', e.target.checked); });
 
   $('openOptions').addEventListener('click', function () {
     chrome.runtime.openOptionsPage();

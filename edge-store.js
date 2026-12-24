@@ -13,10 +13,6 @@
   var TEXT_IDLE = '复制链接';
   var TEXT_DONE = '查看链接';
 
-  function log() {
-    try { console.log.apply(console, ['[EdgeCRX]'].concat([].slice.call(arguments))); } catch (e) {}
-  }
-
   function prodVersion() {
     var m = navigator.userAgent.match(/(?:Chrome|Edg)\/([\d.]+)/);
     return m ? m[1] : '120.0.0.0';
@@ -139,7 +135,6 @@
     if (!state) setButtonText(btn, TEXT_IDLE, 'idle');
     else if (state === 'copied') setButtonText(btn, TEXT_DONE, 'copied');
     applyButtonStyle(btn);
-    log('claimed', id, btn.id || '(no id)', state || 'idle');
   }
 
   function claimAll() {
@@ -499,14 +494,16 @@
     else if (!on && started) { started = false; stop(); }
   }
 
+  /* 内容脚本不再直接读存储：开关经后台 ext:getConfig 取，变更由后台推送 ext:configChanged */
   try {
-    chrome.storage.local.get(['extSearchConfig'], function (res) {
-      var cfg = (res && res.extSearchConfig) || {};
-      apply(cfg.edgeStoreInject !== false);   // 未配置时按开启处理
+    chrome.runtime.sendMessage({ type: 'ext:getConfig' }, function (res) {
+      void chrome.runtime.lastError;
+      if (chrome.runtime.lastError || !res) { apply(true); return; }
+      apply(res.edgeStoreInject !== false);   // 未配置时按开启处理
     });
-    chrome.storage.onChanged.addListener(function (changes, area) {
-      if (area !== 'local' || !changes.extSearchConfig) return;
-      var next = changes.extSearchConfig.newValue || {};
+    chrome.runtime.onMessage.addListener(function (msg) {
+      if (!msg || msg.type !== 'ext:configChanged') return;
+      var next = msg.config || {};
       apply(next.edgeStoreInject !== false);
     });
   } catch (e) {

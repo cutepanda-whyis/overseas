@@ -7,6 +7,7 @@
 <style>
   /* 设计令牌统一在 ui-tokens.css；本文件不再定义颜色与间距常量。 */
   * { box-sizing: border-box; }
+  html { scrollbar-width: thin; scrollbar-color: var(--ui-stroke-strong) transparent; }
   html, body { margin: 0; }
   body {
     width: var(--ui-w-panel);
@@ -22,7 +23,7 @@
   .head {
     display: flex; align-items: center; gap: var(--ui-gap-inline);
     padding: var(--ui-gap-card) var(--ui-gap-card) var(--ui-gap-title);
-    border-bottom: 1px solid var(--ui-stroke);
+    border-bottom: var(--ui-row-divider);
   }
   .mark { flex: none; width: var(--ui-icon-mark); height: var(--ui-icon-mark); display: block; }
   .mark svg { display: block; width: 100%; height: 100%; }
@@ -32,7 +33,7 @@
   .prism-mk-mid { fill: var(--ui-mk-mid); }
   .prism-mk-core { fill: var(--ui-mk-core); }
   .head-text { min-width: 0; flex: 1; }
-  .head-name { font-size: var(--ui-fs-panel); line-height: var(--ui-lh-panel); font-weight: 600; letter-spacing: -.01em; }
+  .head-name { font-size: var(--ui-fs-panel); line-height: var(--ui-lh-panel); font-weight: var(--ui-weight-heading); letter-spacing: -.01em; }
   /* 版本号与副标题同一基线，不再浮在标题右上 */
   .head-sub {
     display: flex; align-items: baseline; gap: var(--ui-gap-attach); margin-top: var(--ui-gap-tight);
@@ -43,82 +44,96 @@
   /* ---------- 顶级项：AI / Prism 同级，各自一张卡 ---------- */
   .body { padding: var(--ui-gap-title) var(--ui-gap-card) var(--ui-gap-tight); }
   .top-card {
+    padding: 0 var(--ui-row-gutter) var(--ui-row-gutter);
     background: var(--ui-surface);
     border: 1px solid var(--ui-stroke);
-    border-radius: var(--ui-radius-card);
+    border-radius: var(--ui-card-radius);
+    box-shadow: var(--ui-card-shadow);
     overflow: hidden;
   }
   .top-card + .top-card { margin-top: var(--ui-gap-card-tight); }
-  .top-head { display: flex; align-items: center; gap: var(--ui-gap-inline); padding: var(--ui-gap-card) var(--ui-gap-card) var(--ui-gap-tight); }
+  .top-head { display: flex; align-items: center; gap: var(--ui-gap-inline); padding: var(--ui-gap-card) calc(var(--ui-gap-card) - var(--ui-row-gutter)) var(--ui-gap-title); }
   .top-head.with-control { padding-bottom: var(--ui-gap-card); }
   .top-head-text { flex: 1; min-width: 0; }
-  .top-name { font-size: var(--ui-fs-body); line-height: var(--ui-lh-body); font-weight: 600; }
+  .top-name { font-size: var(--ui-fs-body); line-height: var(--ui-lh-body); font-weight: var(--ui-weight-heading); }
   .top-sub { font-size: var(--ui-fs-label); line-height: var(--ui-lh-label); color: var(--ui-text-2); margin-top: var(--ui-gap-tight); }
   .top-meta { margin-left: auto; font-size: var(--ui-fs-label); line-height: var(--ui-lh-label); color: var(--ui-text-2); }
   .top-meta.warn { color: var(--ui-danger); }
   /* 只有从属项缩进一级；卡片下的主项行与标题同起点 */
-  .top-card .row.sub { padding-left: var(--ui-indent-sub); }
+  .top-card .row.sub { padding-left: calc(var(--ui-indent-sub) - var(--ui-row-gutter)); }
 
-  /* 设置行：左标题+描述，右控件（WinUI SettingsCard） */
+  /* 设置行：左标题+描述，右控件；几何 / 分隔线 / 悬浮底色全部走组件令牌 */
   .row {
     display: flex; align-items: center; gap: var(--ui-gap-inline);
     width: 100%;
-    padding: var(--ui-gap-title) var(--ui-gap-card);
+    min-height: var(--ui-row-min-h);
+    padding: var(--ui-row-pad-y) calc(var(--ui-gap-card) - var(--ui-row-gutter));
+    border-radius: min(var(--ui-row-hover-radius), var(--ui-card-radius));
     background: transparent; border: 0; text-align: left;
     color: inherit;
+    transition: background-color .12s ease;
   }
+  .row:hover { background: var(--ui-row-hover-bg); }
   /* 卡片标题与内容之间统一一条线，两张卡结构语言一致 */
-  .top-head + .row { border-top: 1px solid var(--ui-stroke); padding-top: var(--ui-gap-title); }
-  .row + .row { border-top: 1px solid var(--ui-stroke); }
+  .top-head + .row { border-top: var(--ui-row-divider); }
+  .row + .row { border-top: var(--ui-row-divider); margin-top: var(--ui-row-gap); }
   .row-text { flex: 1; min-width: 0; }
-  .row-title { font-size: var(--ui-fs-body); line-height: var(--ui-lh-body); font-weight: 400; }
+  .row-title { font-size: var(--ui-fs-body); line-height: var(--ui-lh-body); font-weight: var(--ui-row-label-weight); }
   .row-desc {
     font-size: var(--ui-fs-label); line-height: var(--ui-lh-label); color: var(--ui-text-2); margin-top: var(--ui-gap-tight);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  button.row { cursor: pointer; transition: background-color .08s ease; }
-  button.row:hover { background: var(--ui-surface-hover); }
+  button.row { cursor: pointer; }
   button.row:active { background: var(--ui-surface-press); }
   button.row:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: -2px; }
   /* 上级功能关闭时，从属项不可用 */
   .row.is-disabled { opacity: .45; }
+  .row.is-disabled:hover { background: transparent; }
   .row.is-disabled .toggle input { cursor: default; }
   .chev { flex: none; width: var(--ui-icon-sm); height: var(--ui-icon-sm); color: var(--ui-text-2); }
   .chev svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 
-  /* ---------- WinUI 3 ToggleSwitch：轨道 40×20，滑块 12 ---------- */
-  .toggle { position: relative; flex: none; display: inline-flex; width: 40px; height: 20px; }
+  /* ---------- 开关：与设置页同一份实现，尺寸走组件令牌 ---------- */
+  .toggle { position: relative; flex: none; display: inline-flex; width: var(--ui-switch-w); height: var(--ui-switch-h); margin: 0; }
   .toggle input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
   .track {
     position: absolute; inset: 0;
-    border: 1px solid var(--ui-text-2);
-    border-radius: 10px;
-    background: transparent;
+    border: var(--ui-switch-border);
+    border-radius: var(--ui-switch-radius);
+    background: var(--ui-switch-off-bg);
     transition: background-color .12s ease, border-color .12s ease;
     pointer-events: none;
   }
   .thumb {
-    position: absolute; left: 3px; top: 3px;
-    width: 12px; height: 12px; border-radius: 50%;
-    background: var(--ui-text-2);
-    transition: transform .14s cubic-bezier(.4, 0, .2, 1), background-color .12s ease;
+    position: absolute;
+    top: 50%;
+    left: calc(var(--ui-switch-edge) - var(--ui-switch-thumb) / 2);
+    width: var(--ui-switch-thumb); height: var(--ui-switch-thumb); border-radius: 50%;
+    background: var(--ui-switch-off-thumb);
+    box-shadow: var(--ui-switch-thumb-shadow);
+    transform: translateY(-50%);
+    transition: left .14s cubic-bezier(.4, 0, .2, 1), width .14s ease, height .14s ease, background-color .12s ease;
   }
-  .toggle:hover .track { border-color: var(--ui-text); }
-  .toggle input:checked + .track { background: var(--ui-accent); border-color: var(--ui-accent); }
-  .toggle input:checked + .track .thumb { transform: translateX(20px); background: var(--ui-on-accent); }
-  .toggle input:checked:hover + .track { background: var(--ui-accent-hover); border-color: var(--ui-accent-hover); }
-  .toggle input:focus-visible + .track { outline: 2px solid var(--ui-text); outline-offset: 2px; }
+  .toggle:hover .track { border-color: var(--ui-switch-hover-border); }
+  .toggle input:checked + .track { background: var(--ui-switch-on-bg); border-color: var(--ui-switch-on-border); }
+  .toggle input:checked + .track .thumb {
+    left: calc(var(--ui-switch-w) - var(--ui-switch-edge) - var(--ui-switch-thumb-on) / 2);
+    width: var(--ui-switch-thumb-on); height: var(--ui-switch-thumb-on);
+    background: var(--ui-switch-on-thumb);
+  }
+  .toggle input:focus-visible + .track { outline: var(--ui-switch-focus); outline-offset: 2px; }
 
   /* ---------- 页脚 ---------- */
   .foot { padding: var(--ui-gap-attach) var(--ui-gap-card) var(--ui-gap-card); }
   .btn {
-    width: 100%; height: var(--ui-control-h);
+    width: 100%; height: var(--ui-btn-h);
     display: inline-flex; align-items: center; justify-content: center;
+    padding: 0 var(--ui-btn-pad-x);
     border: 1px solid var(--ui-stroke-2);
-    border-radius: var(--ui-radius-control);
+    border-radius: var(--ui-btn-radius);
     background: var(--ui-surface);
     color: var(--ui-text);
-    font-size: var(--ui-fs-body); line-height: var(--ui-lh-body); font-weight: 400;
+    font-size: var(--ui-fs-body); line-height: var(--ui-lh-body); font-weight: var(--ui-btn-weight);
     cursor: pointer;
     transition: background-color .1s ease;
   }
@@ -134,6 +149,8 @@
   .msg.ok { color: var(--ui-ok); }
   .msg.err { color: var(--ui-danger); }
 </style>
+<link rel="stylesheet" href="themes.css">
+<script src="theme.js"></script>
 </head>
 <body>
   <header class="head">
@@ -178,10 +195,10 @@
       </div>
       <div class="row">
         <div class="row-text">
-          <div class="row-title">隐藏快捷方式</div>
-          <div class="row-desc">新标签页不显示书签快捷方式</div>
+          <div class="row-title">快捷方式</div>
+          <div class="row-desc">新标签页显示书签快捷方式</div>
         </div>
-        <label class="toggle"><input type="checkbox" id="hideShortcuts" aria-label="隐藏快捷方式"><span class="track"><span class="thumb"></span></span></label>
+        <label class="toggle"><input type="checkbox" id="showShortcuts" aria-label="快捷方式"><span class="track"><span class="thumb"></span></span></label>
       </div>
     </section>
 
@@ -196,20 +213,6 @@
           <div class="row-desc">商店「获取」替换为「复制链接」</div>
         </div>
         <label class="toggle"><input type="checkbox" id="edgeStoreInject" aria-label="无感下载"><span class="track"><span class="thumb"></span></span></label>
-      </div>
-      <div class="row">
-        <div class="row-text">
-          <div class="row-title">夸克免登录</div>
-          <div class="row-desc">隐藏夸克结果页的登录提示</div>
-        </div>
-        <label class="toggle"><input type="checkbox" id="quarkNoLogin" aria-label="夸克免登录"><span class="track"><span class="thumb"></span></span></label>
-      </div>
-      <div class="row">
-        <div class="row-text">
-          <div class="row-title">AI抖音免登录</div>
-          <div class="row-desc">跳过登录，直接查看 AI抖音结果</div>
-        </div>
-        <label class="toggle"><input type="checkbox" id="douyinNoLogin" aria-label="AI抖音免登录搜索"><span class="track"><span class="thumb"></span></span></label>
       </div>
     </section>
   </div>

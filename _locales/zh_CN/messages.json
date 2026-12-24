@@ -4,7 +4,7 @@
     "description": "扩展名称"
   },
   "extDescription": {
-    "message": "更清爽的新标签页体验。Fluent 设计，与 Windows、Edge 融为一体；内置 Prism，补上国内 Bing 缺失的 AI 概览，用你自己的模型生成。有更多增强功能等你发掘。",
+    "message": "更清爽的新标签页体验。Fluent、Chrome、Acorn、Immersive Live 四种界面风格，可按浏览器自动匹配；内置 Prism，补上国内 Bing 缺失的 AI 概览，用你自己的模型生成。有更多增强功能等你发掘。",
     "description": "扩展简短说明"
   }
 }
