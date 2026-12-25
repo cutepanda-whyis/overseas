@@ -1,7 +1,7 @@
 # 合规审计：第三方服务、素材与 Edge 商店规范
 
-审核对象：Overseas 1.9.0（Edge 加载项商店包，34 个文件；`releases/1.9.0/Overseas-1.9.0-edge.zip`）
-审计日期：2026-12-24
+审核对象：Overseas 1.9.1（Edge 加载项商店包，34 个文件；`releases/1.9.1/Overseas-1.9.1-edge.zip`）
+审计日期：2026-12-24（代码审计）；2026-12-25 版本号递增至 1.9.1 重新打包，代码内容未变
 政策依据：Developer policies for the Microsoft Edge Add-ons website（`learn.microsoft.com/legal/microsoft-edge/extensions/developer-policies`）
 
 ## 0. 结论摘要
@@ -106,7 +106,7 @@
 
 ## 5. 提交前检查
 
-- [x] 包内文件：`Overseas-1.9.0-edge.zip` 与 `releases/unpacked/` 一致（34 个文件，manifest 1.9.0）
+- [x] 包内文件：`Overseas-1.9.1-edge.zip` 与 `releases/unpacked/` 一致（34 个文件，manifest 1.9.1）
 - [x] manifest 权限、主机权限与内容脚本与 `store/permission-justifications.md` 逐项一致
 - [x] 隐私政策（2026-12-24）覆盖全部权限（含 privacy / proxy / identity）、内容脚本访问与第三方数据流
 - [x] 第三方声明随包分发，并同步 `store/third-party-notices.md`；外观页声明常驻于选中状态
