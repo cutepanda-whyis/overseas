@@ -356,11 +356,12 @@ Acorn `暖光渐变、圆角与烟紫配色。`、Immersive Live `通透材质�
 `Firefox Project Nova`、`HarmonyOS 7 沉浸光感`。只描述当前样子，
 不写新增 / 不再 / 旧版之类的改动痕迹。
 
-**标识与声明**：外观页卡片上的厂商 Logo 与设计体系名称只说明风格参考来源。`#themeNotice` 默认 `hidden`，
-**仅在用户选中风格后**才出现，显示在卡片网格下方（`#themeNotice` 距网格 `var(--ui-gap-card)`、左右 `2px`）；文案用当前选中
-风格的 `design` + `designSuffix()` 变量拼成——「『依据 <design> 设计语言』仅说明界面参考了对应的公开设计体系；
-风格名称与标识归各自权利人所有，不代表授权、认证、合作或背书。」（Auto 取 `resolve()` 后的实际风格；
-不写省略号）。`THIRD-PARTY-NOTICES.md` 第三节同步列出 Microsoft Fluent 2 / Material Design 3 /
+**标识与声明**：外观页卡片上的厂商 Logo 与设计体系名称只说明风格参考来源。`#themeNotice` 位于卡片网格下方
+（距网格 `var(--ui-gap-card)`、左右 `2px`），**随当前选中的风格常驻显示**：载入设置页、用户切换风格、其它页面同步
+`appearanceConfig` 时都按当前选中风格刷新（HTML 里预置 `hidden` 空占位，`applyThemeChoice()` 载入后即填文案并去掉
+`hidden`，不存在隐藏分支）；文案用当前选中风格的 `design` + `designSuffix()` 变量拼成——「『依据 <design> 设计语言』
+仅说明界面参考了对应的公开设计体系；风格名称与标识归各自权利人所有，不代表授权、认证、合作或背书。」
+（Auto 取 `resolve()` 后的实际风格；不写省略号）。`THIRD-PARTY-NOTICES.md` 第三节同步列出 Microsoft Fluent 2 / Material Design 3 /
 Firefox Project Nova / HarmonyOS 7 沉浸光感 与对应权利人（Microsoft / Google / Mozilla / 华为）。
 新增或调整风格卡时不得删掉这行声明；界面上不要写「官方」「认证」「合作」等暗示背书关系的表述。
 

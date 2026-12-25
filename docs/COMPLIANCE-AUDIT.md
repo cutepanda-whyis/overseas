@@ -1,7 +1,7 @@
 # 合规审计：第三方服务、素材与 Edge 商店规范
 
-审核对象：Overseas 1.9.1（Edge 加载项商店包，34 个文件；`releases/1.9.1/Overseas-1.9.1-edge.zip`）
-审计日期：2026-12-24（代码审计）；2026-12-25 版本号递增至 1.9.1 重新打包，代码内容未变
+审核对象：Overseas 1.9.2（Edge 加载项商店包，34 个文件；`releases/1.9.2/Overseas-1.9.2-edge.zip`）
+审计日期：2026-12-24（代码审计）；2026-12-25 1.9.2：外观页声明改为随当前选中风格常驻显示（载入设置页即展示，修复重新打开页面时不显示的问题），其余代码与 1.9.0 相同
 政策依据：Developer policies for the Microsoft Edge Add-ons website（`learn.microsoft.com/legal/microsoft-edge/extensions/developer-policies`）
 
 ## 0. 结论摘要
@@ -14,7 +14,7 @@
 | ~~P0~~ **已移除** | 夸克页面注入恢复被登录墙收回的搜索结果 | 政策 2.8 | `extsearch-boot.js` / `extsearch-main.js` 删除，manifest 无夸克 content script 与 `web_accessible_resources`，开关、弹窗、文案、文档全部移除 |
 | ~~P0~~ **已移除** | AI抖音「免登录」开关追加 `in_tfs=PC` 参数 | 政策 2.8（避免任何绕过登录限制的设计） | 参数与开关移除，仅保留正常搜索跳转与分类 `pd` 参数 |
 | ~~P1~~ **已澄清** | 翻译请求移除 `Origin` 头 | 政策 2.8 | 确认为哔哩哔哩官方免费公开 API；DNR 仅移除本扩展自身发往该接口的 `Origin`，与官方本地代理等价；文案如实说明 |
-| ~~P2~~ **已落实** | 第三方名称 / 商标 / 设计体系标识的免责声明 | 政策 2.2 / 1.1.2 | `THIRD-PARTY-NOTICES.md` 随包分发；外观页选中风格后显示声明；商店描述与 README 均有非关联说明 |
+| ~~P2~~ **已落实** | 第三方名称 / 商标 / 设计体系标识的免责声明 | 政策 2.2 / 1.1.2 | `THIRD-PARTY-NOTICES.md` 随包分发；外观页按当前选中风格常驻显示声明；商店描述与 README 均有非关联说明 |
 | ~~P3~~ **已落实** | 隐私政策联系方式与日期 | 政策 1.5.2 | 使用仓库 Issues 链接；生效日期 2026-12-24；仓库 `PRIVACY.md`、`store/privacy-policy.md` 与隐私政策页面一致 |
 
 **正面事实：本扩展不包含任何第三方开源代码。** 无 `node_modules` / `package.json`、无 CDN 引用、无打包的第三方库；全部 JavaScript / CSS / HTML 为手写。不存在 MIT / Apache / BSD 的代码署名义务；需要披露的只有第三方服务、品牌标识与少量图标素材来源。
@@ -66,7 +66,7 @@
 
 依据政策 2.2 与 1.1.2，以上名称与标识仅用于标识当前服务、浏览器环境或说明设计体系来源，并已落地三处声明：
 包内 `THIRD-PARTY-NOTICES.md`（同时随 `store/third-party-notices.md` 提供给商店）、
-设置页 `#themeNotice`（选中风格后显示，含「不代表授权、认证、合作或背书」）、
+设置页 `#themeNotice`（随当前选中风格常驻显示，含「不代表授权、认证、合作或背书」）、
 商店描述与 README 的非关联声明。未声称与 Microsoft、Google、Mozilla、华为、阿里巴巴、腾讯、字节跳动、
 哔哩哔哩等公司存在合作、赞助、授权或背书关系。
 
@@ -106,7 +106,7 @@
 
 ## 5. 提交前检查
 
-- [x] 包内文件：`Overseas-1.9.1-edge.zip` 与 `releases/unpacked/` 一致（34 个文件，manifest 1.9.1）
+- [x] 包内文件：`Overseas-1.9.2-edge.zip` 与 `releases/unpacked/` 一致（34 个文件，manifest 1.9.2）
 - [x] manifest 权限、主机权限与内容脚本与 `store/permission-justifications.md` 逐项一致
 - [x] 隐私政策（2026-12-24）覆盖全部权限（含 privacy / proxy / identity）、内容脚本访问与第三方数据流
 - [x] 第三方声明随包分发，并同步 `store/third-party-notices.md`；外观页声明常驻于选中状态

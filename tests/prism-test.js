@@ -2908,10 +2908,10 @@ t('外观设置：Auto 与四种风格卡片由注册表生成，切换即保存
   ok(/<div class="theme-grid" id="themeGrid" role="radiogroup" aria-label="界面风格"><\/div>/.test(sec), '外观区只有卡片容器，卡片由脚本生成');
   ok(!/name="uiTheme"/.test(sec), 'HTML 不硬编码风格卡片');
   ok(!/新增|不再是|旧版|以前/.test(sec), '说明只写当前样子');
-  ok(/<p class="hint" id="themeNotice" hidden><\/p>/.test(sec), '声明默认隐藏，只在选中后展示');
+  ok(/<p class="hint" id="themeNotice" hidden><\/p>/.test(sec), '声明占位在 HTML 中预置，载入后由脚本按当前选中风格填充展示');
   ok(!/themeStatus/.test(sec) && !/themeStatus/.test(J) && !/已切换为/.test(J), '网格下方不设切换状态行，没有「已切换为 …」文案');
   ok(sec.indexOf('id="themeGrid"') > 0 && sec.indexOf('id="themeGrid"') < sec.indexOf('id="themeNotice"'), '声明排在卡片网格下方');
-  ok(/notice\.textContent = design/.test(J) && /'「依据 ' \+ design \+/.test(J) && /仅说明界面参考了对应的公开设计体系/.test(J) && /notice\.hidden = false/.test(J) && /notice\.hidden = true/.test(J), '选中后用 design 变量拼出「依据」声明，未选中时隐藏');
+  ok(/notice\.textContent = design/.test(J) && /'「依据 ' \+ design \+/.test(J) && /仅说明界面参考了对应的公开设计体系/.test(J) && /notice\.hidden = false/.test(J) && !/notice\.hidden = true/.test(J) && !/announce/.test(J), '用当前选中风格的 design 变量拼出「依据」声明，载入与切换时都常驻展示');
 
   ok(/T\.OPTIONS\.forEach/.test(J), '按注册表遍历生成卡片');
   ok(/input\.type = 'radio'/.test(J) && /input\.name = 'uiTheme'/.test(J) && /input\.value = item\.id/.test(J), '生成单选输入并取注册表 id');
@@ -2938,6 +2938,7 @@ t('外观设置：Auto 与四种风格卡片由注册表生成，切换即保存
   ok(/if \(window\.OverseasTheme\) window\.OverseasTheme\.apply\(id\)/.test(J), '切换先应用再落盘');
   ok(/changes\[THEME_KEY\]/.test(J), '监听其它页面的切换并回填选中态');
   ok(/applyThemeChoice\(res\.appearanceConfig/.test(J), '加载时回填当前风格');
+  ok(!/applyThemeChoice\([^\n]*, false\)/.test(J) && !/applyThemeChoice\([^\n]*, true\)/.test(J), '加载、切换与同步都走同一套常驻声明逻辑');
   ok(/autoBase\.className = 'theme-base theme-auto'/.test(J) && /autoBase\.id = 'themeAutoMatch'/.test(J), 'Auto 卡片内部底行显示匹配结果（复用署名行位置与字号）');
   ok(/T\.resolve\(item\.id\)/.test(J) && /createTextNode\('当前匹配 '\)/.test(J) && /autoName\.textContent = matched \? matched\.name/.test(J), '匹配行按 resolve 结果写入当前风格名');
   ok(/autoDot\.className = 'theme-auto-dot'/.test(J) && /\.theme-auto-dot \{[^}]*width: 10px; height: 10px[^}]*border-radius: 50%/.test(H), '匹配行圆点 10px，用解析风格的品牌色标识');

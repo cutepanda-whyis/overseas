@@ -193,31 +193,27 @@
     });
   }
 
-  function applyThemeChoice(theme, announce) {
+  function applyThemeChoice(theme) {
     var T = window.OverseasTheme;
     var pref = T ? T.normalize(theme) : (theme || 'auto');
     var inputs = document.querySelectorAll('input[name="uiTheme"]');
     for (var i = 0; i < inputs.length; i++) inputs[i].checked = inputs[i].value === pref;
     var notice = $('themeNotice');
     if (!notice) return;
-    if (announce) {
-      // 声明只在用户选中风格后出现，显示在卡片网格下方；文案里的设计体系取当前选中风格
-      var shown = pref === 'auto' && T ? T.resolve(pref) : pref;
-      var item = null;
-      if (T && T.OPTIONS) {
-        for (var k = 0; k < T.OPTIONS.length; k++) {
-          if (T.OPTIONS[k].id === shown) { item = T.OPTIONS[k]; break; }
-        }
+    // 声明跟随当前选中的风格常驻显示（载入、切换、其它页面同步时都刷新），
+    // 文案里的设计体系取选中风格；Auto 取实际匹配到的风格
+    var shown = pref === 'auto' && T ? T.resolve(pref) : pref;
+    var item = null;
+    if (T && T.OPTIONS) {
+      for (var k = 0; k < T.OPTIONS.length; k++) {
+        if (T.OPTIONS[k].id === shown) { item = T.OPTIONS[k]; break; }
       }
-      var design = item && item.design;
-      notice.textContent = design
-        ? '「依据 ' + design + (T.designSuffix ? T.designSuffix(design) : '') + '」仅说明界面参考了对应的公开设计体系；风格名称与标识归各自权利人所有，不代表授权、认证、合作或背书。'
-        : '风格名称与标识归各自权利人所有，不代表授权、认证、合作或背书。';
-      notice.hidden = false;
-    } else {
-      notice.hidden = true;
-      notice.textContent = '';
     }
+    var design = item && item.design;
+    notice.textContent = design
+      ? '「依据 ' + design + (T.designSuffix ? T.designSuffix(design) : '') + '」仅说明界面参考了对应的公开设计体系；风格名称与标识归各自权利人所有，不代表授权、认证、合作或背书。'
+      : '风格名称与标识归各自权利人所有，不代表授权、认证、合作或背书。';
+    notice.hidden = false;
   }
 
   function show(page) {
@@ -355,7 +351,7 @@
       syncFetchProvider();
 
       loadExt(res);
-      applyThemeChoice(res.appearanceConfig && res.appearanceConfig.theme, false);
+      applyThemeChoice(res.appearanceConfig && res.appearanceConfig.theme);
       refreshAvailability(si, d);
       // 语音关闭时整个分区不出现（开关在工具栏面板）
       $('cardVoice').hidden = !!(res.voiceConfig && res.voiceConfig.enabled === false);
@@ -383,7 +379,7 @@
       setPreviewState('cardEdge', ext.edgeStoreInject !== false);
     }
     if (changes[THEME_KEY]) {
-      applyThemeChoice(changes[THEME_KEY].newValue && changes[THEME_KEY].newValue.theme, false);
+      applyThemeChoice(changes[THEME_KEY].newValue && changes[THEME_KEY].newValue.theme);
     }
     if (!changes.prismConfig && !changes.prismDeepConfig) return;
     chrome.storage.local.get(['prismConfig', 'prismDeepConfig', 'siConfig', 'siDeepConfig'], function (res) {
@@ -1077,7 +1073,7 @@
             setUaStatus('保存失败，请重试。', true);
             return;
           }
-          applyThemeChoice(id, true);
+          applyThemeChoice(id);
         });
       });
     }
