@@ -179,6 +179,10 @@
   --ui-nav-on-color: var(--ui-accent);
   --ui-nav-on-weight: 600;
   --ui-nav-on-shadow: inset 0 0 0 1px var(--ui-accent-soft-2);
+  /* 设置页滚出顶部后收起的导航：左下角圆形悬浮按钮 + 按钮上方左对齐的弹出列表 */
+  --ui-fab-size: 44px;
+  --ui-fab-edge: 16px;
+  --ui-fab-gap: 8px;
 
   /* 联想下拉：容器与行的几何集中在令牌里；末行距底、来源行间距全部由这些值推导（见 newtab.html .sug） */
   --ui-sug-pad: 4px;                         /* 容器四周内边距（Fluent 4 / Chrome 8 / Acorn 6 / Immersive 8） */

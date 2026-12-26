@@ -1,6 +1,6 @@
 /* Search Intelligence — 注入到 Bing 搜索结果页的 AI 概览卡片
  * 容器复用 Bing 原生 .b_ans.b_topborder，内部外观按原生 Copilot Answer 规格定制。
- * 背景规格取自原生截图逐像素取样（research/bing-serp/visual/copilot-answer-new.png）：
+ * 背景规格取自原生 Copilot Answer 截图逐像素取样：
  *  - 上部（标签+正文）是「顶部中心椭圆辉光」：顶部中央 #f3f5ff，向四周衰减到纯白；
  *  - 无外边框、无描边阴影，卡片边界就是辉光本身的消散；
  *  - 来源区在白色底上，来源卡 #f1f3ff 实色、无描边；
@@ -304,3 +304,133 @@
   .prism-card .prism-source { min-width: 150px; }
 }
 
+
+/* 极速验证：搜索结果前的橙色「存疑」标签（只给未通过验证的结果标注） */
+#b_results > li.b_algo .prism-qv-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  margin-right: 8px;
+  border-radius: 999px;
+  background: #ca5010;
+  color: #fff !important;
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  vertical-align: middle;
+  /* Bing 结果标题 20px/26px：middle 按父级 x-height 定位，标签中心会比标题低约 2px，上提 2px 才视觉居中 */
+  position: relative;
+  top: -2px;
+  -webkit-text-fill-color: #fff;
+  user-select: none;
+  cursor: default;
+}
+@media (prefers-color-scheme: dark) {
+  #b_results > li.b_algo .prism-qv-tag { background: #b84a0c; }
+}
+
+/* ---------- 搜索去重：隐藏相似结果 + 折叠卡片（参考 AI 概览的搜索源折叠） ---------- */
+#b_results > li.b_algo.prism-deduped { display: none !important; }
+
+#b_results > li.prism-dedupe {
+  list-style: none;
+  margin: 4px 0 14px;
+  padding: 0;
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --prism-text: #1b1b23;
+  --prism-text-2: #5c5c6b;
+  --prism-link: #3451b5;
+  --prism-card-bg: #f1f3ff;
+  --prism-mk-1: #26418F;
+  --prism-mk-2: #3B5BB8;
+  --prism-mk-3: #6E8DE8;
+  --prism-mk-mid: #9BB2EC;
+  --prism-mk-core: #DCE5FC;
+}
+@media (prefers-color-scheme: dark) {
+  #b_results > li.prism-dedupe {
+    --prism-text: #f0f0f5;
+    --prism-text-2: #c2c2cf;
+    --prism-link: #93b4ff;
+    --prism-card-bg: #2c2d3f;
+    --prism-mk-1: #3E5FBE;
+    --prism-mk-2: #5B7BD8;
+    --prism-mk-3: #7D96DA;
+    --prism-mk-mid: #A6BCEE;
+    --prism-mk-core: #3B4470;
+  }
+}
+#b_results > li.prism-dedupe .prism-dedupe-box { display: flex; flex-direction: column; gap: 8px; }
+#b_results > li.prism-dedupe .prism-dedupe-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--prism-card-bg);
+  color: var(--prism-text) !important;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  appearance: none;
+}
+#b_results > li.prism-dedupe .prism-dedupe-toggle:hover { filter: brightness(.97); }
+#b_results > li.prism-dedupe .prism-dedupe-toggle:focus-visible { outline: 2px solid var(--prism-link); outline-offset: 1px; }
+.prism-dedupe .prism-dedupe-mark { flex: none; width: 18px; height: 18px; display: block; }
+.prism-dedupe .prism-dedupe-mark svg { display: block; width: 100%; height: 100%; }
+.prism-dedupe .prism-dedupe-mark .prism-mk-s1 { stop-color: var(--prism-mk-1); }
+.prism-dedupe .prism-dedupe-mark .prism-mk-s2 { stop-color: var(--prism-mk-2); }
+.prism-dedupe .prism-dedupe-mark .prism-mk-s3 { stop-color: var(--prism-mk-3); }
+.prism-dedupe .prism-dedupe-mark .prism-mk-mid { fill: var(--prism-mk-mid); }
+.prism-dedupe .prism-dedupe-mark .prism-mk-core { fill: var(--prism-mk-core); }
+.prism-dedupe .prism-dedupe-name { flex: none; font-weight: 600; color: var(--prism-text); }
+.prism-dedupe .prism-dedupe-sum { flex: 1 1 auto; min-width: 0; color: var(--prism-text-2); }
+.prism-dedupe .prism-dedupe-action { flex: none; font-weight: 600; color: var(--prism-link) !important; white-space: nowrap; }
+.prism-dedupe .prism-dedupe-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+.prism-dedupe .prism-dedupe-list[hidden] { display: none; }
+#b_results > li.prism-dedupe .prism-dedupe-item {
+  display: block;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--prism-card-bg);
+  color: var(--prism-text) !important;
+  text-decoration: none;
+}
+.prism-dedupe .prism-dedupe-item:hover { filter: brightness(.97); }
+.prism-dedupe .prism-dedupe-item:focus-visible { outline: 2px solid var(--prism-link); outline-offset: 1px; }
+.prism-dedupe .prism-dedupe-item-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--prism-link);
+}
+.prism-dedupe .prism-dedupe-item-url {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--prism-text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.prism-dedupe .prism-dedupe-favicon { flex: none; width: 13px; height: 13px; border-radius: 3px; }

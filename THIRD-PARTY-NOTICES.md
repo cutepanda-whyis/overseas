@@ -2,7 +2,7 @@
 
 Overseas 的界面、图标与代码由开发者自行设计与实现。它本身不提供搜索、翻译或 AI 能力，这些能力来自下列第三方服务。本页说明：用到了谁的服务、界面上的标识属于谁、以及本项目与这些公司是什么关系。
 
-最后更新：2026-12-24
+最后更新：2026-12-26
 
 ---
 
@@ -56,6 +56,9 @@ Overseas 的界面、图标与代码由开发者自行设计与实现。它本�
 | 元宝图标与名称 | 腾讯 |
 | 头条搜索图标与名称 | 字节跳动 |
 | AI抖音图标与名称 | 字节跳动 |
+| DeepSeek、OpenAI、AnySearch、TypeSafe、StartLux 图标与名称 | 各自权利人 |
+| LM Studio、Ollama 图标与名称 | 各自项目 |
+| Google、百度图标与名称 | Google LLC / 百度 |
 | Chrome、Chromium、ChromeOS 图形 | Google LLC |
 | Microsoft Edge、Windows 图形 | Microsoft Corporation |
 | Firefox 图形 | Mozilla Foundation |
@@ -81,6 +84,13 @@ Material Design Icons（Pictogrammers，Apache-2.0），经 Iconify 获取；仅
 未改动图形（仅将单色标识的填充设为 `currentColor` 以跟随深浅色主题）。
 Ladybird 的标识取自 Ladybird 官方仓库 `LadybirdBrowser/ladybird`（BSD-2-Clause）的
 `Base/res/ladybird/about-pages/logomark-dark.svg`，内联进页面并只把渐变 id 改名避免冲突，图形本身未改动。
+
+设置页与下拉菜单中的服务商、搜索引擎图标同样取自现成公开矢量或各自官网，仅用于标识对应服务：
+- Simple Icons（CC0-1.0）：DeepSeek、LM Studio、Ollama、百度；
+- Iconify `logos:google-icon`：Google 四色 G；
+- 各服务官网公开的 favicon 或内联标识路径：OpenAI、AnySearch、TypeSafe、StartLux、Bing；
+- Lucide（ISC License）：`custom.svg`（自定义）与 `server.svg`（导入的 ASR 服务通用图标）；
+- 夸克、元宝、头条、AI抖音的图标为既有现成矢量，按原样用于标识对应搜索服务。
 
 这些名称与标识是各自权利人的商标、商业标识或设计体系名称。本项目**未与上述任何公司建立合作、赞助、授权或背书关系**，也不代表或声称获得它们的认可。标识图形取自公开的品牌图标资料，按原样呈现，未作改动；若权利人认为使用方式不当，联系后会立即调整或移除。
 

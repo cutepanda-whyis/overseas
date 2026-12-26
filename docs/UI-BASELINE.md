@@ -472,7 +472,7 @@ Firefox Project Nova / HarmonyOS 7 沉浸光感 与对应权利人（Microsoft /
 - **语音浮层**：Acorn 的波形改为紫→橙渐变，其余主题的蓝青渐变与各自强调色一致。
 - 旧译文卡片（`.translate-result` / `.tr-copy`）已不再是展示路径，主题里的死规则已删除。
 
-**自定义下拉（`ui-select`，2026-12-22）** —— 设置页 6 个 `<select>`（供应商、模型名称、Prism 抓取服务、搜索引擎、联想来源、识别服务）统一由 `ui-select.js` 渐进增强：
+**自定义下拉（`ui-select`，2026-12-22）** —— 设置页各 `<select>`（供应商、模型名称、Decision 模型、Web Fetch 服务、ASR 服务、搜索引擎、联想来源、快速切换）统一由 `ui-select.js` 渐进增强（支持 `<option data-logo>` 渲染 16px 服务 / 引擎 Logo）：
 
 - **原生 select 仍是唯一数据源**：隐藏的原生 select 留在 DOM 中（`.ui-select-native`），业务代码照旧读写 `$('id').value`、`fillSelect()`、监听 `change`；用户选择后组件写回 value 并派发 `change`，选项重建由 `MutationObserver` 与 `UISelect.sync()` 双保险同步。
 - **结构**：`.ui-select > (select.ui-select-native, .ui-select-trigger[role=combobox], ul.ui-select-menu[role=listbox] > li.ui-select-option[role=option])`；触发器带 `aria-haspopup` / `aria-expanded` / `aria-controls` / `aria-activedescendant`，关联的 `label` 点击转发到触发器。
@@ -569,61 +569,26 @@ Firefox Project Nova / HarmonyOS 7 沉浸光感 与对应权利人（Microsoft /
 **测试**：`tests/prism-test.js` 的「设置页功能预览」断言——五处预览存在且 `aria-hidden`、
 预览内无交互控件、封面式结构与内边距、各预览结构独立、颜色与字号走令牌。
 
-### 5.8 设置页版式：图标导航 + 卡片 + 设置行（v1.9.0 改版）
+### 5.8 设置页版式：图标导航 + 卡片 + 设置行（v2.0.0 现状）
 
-设置页从「左侧栏 + 标签在上控件在下的长表单」改为与风格预览卡同一语言的卡片版式：
+设置页用卡片版式，顶栏导航与内容区分离：
 
-- **顶部**：`.topbar` 保留品牌标识、`Overseas`（16px semibold）与副标题；其下是吸顶的导航条 `nav.tabs`：
-  `width: fit-content` 贴合内容（不铺满整行），每项 = 16px 描边图标 + 名称，当前项 `--ui-accent-soft` 底 +
-  `--ui-accent` 字 + 1px `--ui-accent-soft-2` 描边，「关于」前用竖线分隔，窄屏横向滚动。Fluent 的导航条与搜索分类条
-  （`.cat-bar`）同形：容器 8px 圆角、条目 6px 圆角、项高 30px（`--ui-nav-*` 令牌）；Chrome 为 8px 容器 + 胶囊项，
-  Acorn 为下划线指示，Immersive 为渐变胶囊，由各自令牌块覆盖。脚本仍通过 `#nav a` 管理选中态，不再有 `nav.side`；
-  主题覆盖里 Immersive Live 的导航规则挂在 `nav.tabs` 上。
-- **分区页头**：每个 `section.page` 开头是 `.page-head` = `.page-title`（20/28 semibold，`h2`）+
-  `.page-desc`（12/18 次级色）。不再写与导航重复的小标签。卡片标题一律 `h3`（16/20 semibold）。
-- **卡片**（`.card`，`container-type: inline-size`）：`.card-head`（可选 32px `.card-icon` + `.card-head-text`：
-  `h3` + `.lead`）→ `.rows`（设置行）→ `.card-actions`（卡片内操作）。带预览的卡片是
-  `.card.has-preview`：封面预览 + `.card-body`。
-- **设置行**（`.row`）：`.row-main`（`label` 14/20 常规字重主文字色 + `.hint` 12/18 弱化色）与
-  `.row-ctl`（控件）两栏，行间 1px `--ui-stroke` 分隔线；首行不画线由 `.rows > .row:first-child` 负责，
-  首末行不再做任何留白归零。
-  - 行分隔线、行高、内边距、行块间距、悬浮底色与圆角都是组件令牌（`--ui-row-*`），所以 Chrome / Acorn / Immersive
-    可以去掉分隔线换成悬浮底色，而不用改页面样式。工具栏弹窗的 `.row` 与设置页共用同一组令牌，
-    容器留白由 `--ui-row-gutter`、行块间隙由 `--ui-row-gap` 提供。
-  - **纵向节奏（2026-12-22 重做）**：卡片内容的上下间距全部由「统一块间距 + 容器 gap」决定，
-    不再用 `:has` 把标题下边距归零、末行负外边距扣回、或 `16px - 行下内边距` 这类成对抵消公式
-    （这类公式在改行内边距或换主题时会失衡，悬浮底色会贴住相邻文字）：
-    - 标题 → 首个内容块：`--ui-gap-title`（12px，`.card-head` 的 `margin-bottom`）；
-    - 行组 `.rows`：`display: flex; flex-direction: column; gap: var(--ui-row-gap)`，行块之间的空隙完全由令牌给出；
-      行 `padding: var(--ui-row-pad-y) var(--ui-row-pad-x)` 上下对称，首末行不做特殊处理；
-    - 行组 → 后续块（`.card-actions` / `.edge-result` / `.sub-block`）：`--ui-gap-card`（16px）；
-    - 行组 / 操作区 → 卡片底：卡片自身 `--ui-pad-card`（预览卡为 `.card-body` 内边距）。
-    `--ui-row-gap` 默认 0（Fluent 分隔线风格），Chrome / Acorn 为 4px，Immersive 为 8px。
-    改行内边距或换主题只改令牌，悬浮底色与相邻文字的距离自动一致。
-  - **行块圆角受容器封顶**：`.row` 用 `border-radius: min(var(--ui-row-hover-radius), var(--ui-card-radius))`，
-    嵌套块不能比所在卡片更圆。`--ui-row-hover-radius` 是内容块圆角（Immersive 取 `var(--ui-card-radius)` 16px）；
-    `999px` 全圆角只属于固定高度的小控件（导航项、开关、按钮、单行联想项），
-    不能套到高度随内容变化的行块上——否则带说明与控件的多行行块会变成两端半圆的大椭圆。
-    工具栏弹窗共用同一套：`.top-head` 下边距 `--ui-gap-title`、`.row + .row` 的 `margin-top: var(--ui-row-gap)`、
-    `.top-card` 底部留 `--ui-row-gutter`（末行底色不贴卡片底边）。
-  - 行左右内边距用负外边距抵消（`margin-left/right: calc(-1 * var(--ui-row-pad-x))`）：
-    文字与卡片内容左对齐，悬浮底色则向左右各扩展 `--ui-row-pad-x`。
-  - 卡片内宽 ≥520px（容器查询）时名称说明在左、控件在右（`minmax(0, 1fr) minmax(220px, 340px)`，列间距 24px）；
-    更窄的卡片自动改为上下堆叠，控件占满宽度。
-  - 开关行 `.row.switch` 始终「名称在左、开关在右」，卡片再窄也不堆叠。
-  - 不再使用「标签在上、控件在下」的旧式表单行，也不用双列字段网格。
-- **操作**：卡片内操作 `.card-actions` 与设置行共用一条分隔线（`--ui-row-divider`，测试连接等次要动作）；
-  `.sub-block` 与关于页 `.kv` 的横线也用它，无分隔线风格自动不画；页面级保存用独立的
-  `.actions` 保存栏（surface + 描边 + 圆角，状态在左、主按钮 `margin-left: auto` 靠右）。
-- **各分区网格**：
-  - AI / Prism / 增强功能：单列整宽卡片——配置类内容需要横向空间，行内两栏排布。
-  - 新标签页：`.grid-newtab` = `repeat(auto-fit, minmax(300px, 1fr))` + `align-items: stretch`，
-    三张带封面预览的卡片等高并排，某张隐藏后自动重排；窄卡片里的设置行自动堆叠。
-  - 外观：页头下方直接是 `#themeGrid` 三列风格卡 + 状态提示，不套外层卡片。
-  - 关于：`.grid-about` 两列，≤920px 单列；首张 `Browser Info` 超大卡整宽
-    （`.grid-about .card-full { grid-column: 1 / -1; }`），下方是「关于」与「说明」两张半宽。
-- **测试**：`tests/prism-test.js` 的「设置页版式」断言——图标导航、六处页头、卡片结构与容器查询、
-  设置行两栏 / 堆叠 / 开关行、卡片操作与保存栏、各分区网格、主题覆盖跟随。
+- **顶部导航**（`nav.tabs`）：`.topbar` 保留品牌标识、`Overseas`（16px semibold）与副标题；其下导航条 `width: fit-content` 贴合内容，每项 = 16px 描边图标 + 名称，当前项 `--ui-accent-soft` 底 + `--ui-accent` 字 + 1px `--ui-accent-soft-2` 描边，「关于」前用竖线分隔。导航**始终单行、不换行**，放不下时可横向滑动（`overflow-x: auto` + 隐藏滚动条）；溢出时当前分区置顶到最前并回到开头（与搜索类别条 `syncCatLayout` 同规则），其余恢复原序，分隔线排到末尾且仅 `visibility: hidden` 保留占位，使内容总宽恒定、临界宽度不摆动；能完整放下时恢复原序并显示分隔线。`syncNavTop()` 在切页、切主题、resize（120ms 防抖）与字体加载后重跑。
+- **滚出页头后收起**：`#navDock` 占位保持页面不跳动。导航收起，左上角出现 44px 圆形按钮 `#navFab`（`--ui-fab-size / --ui-fab-edge / --ui-fab-gap` 定义在 `ui-tokens.css`；`left/top: var(--ui-fab-edge)`、`border-radius: 50%`；三横线图标用 `--ui-icon-sm` 16px；`aria-label="设置分区"`、`aria-haspopup="true"`、`aria-expanded`、`aria-controls="nav"`）。点击后在**按钮下方左对齐**弹出竖向列表（沿用旧侧栏样式：`body.nav-rail nav.tabs` 固定 `left: var(--ui-fab-edge); top: calc(edge + size + gap)`、宽 124px、图标+名称同一行、卡片圆角 `--ui-card-radius`、毛玻璃与阴影、最大高度 `calc(100vh - …)` 内部可滚）；默认收起（`opacity: 0; visibility: hidden; pointer-events: none`），`body.nav-rail.nav-open` 才展开。点按钮切换、点外部 / Esc / 点击列表项后收起；展开时焦点移到当前项。滚回页头移除 `nav-rail` / `nav-open` 并重判置顶；进入收起态前缓存 `navTopOverflow`，刷新恢复滚动位置或收起态切页时列表顺序仍对应当前分区。不再有左侧挤压栏、底部悬浮条、`--nav-rail-space`、多行换行或 1368px 形态断点。
+- **分区页头**：每个 `section.page` 开头是 `.page-head` = `.page-title`（20/28 semibold，`h2`）+ `.page-desc`（12/18 次级色）。卡片标题一律 `h3`（16/20 semibold）。
+- **自适应卡片流**（`card-flow.js`）：AI / Prism / 增强功能 / 新标签页四个分区统一 `card-grid card-flow`，不再手写列数或成对容器。脚本先按并排列宽量每张卡的自然高度，明显高于本组最矮卡（≥ 1.4 倍）的判为内容较多 → **整宽置前**（`--cf-span: 2`）；其余按原顺序**两两并排**（`--cf-order`）；单列卡只剩一张时也整宽，不留半行孤卡；容器宽度 < 720px 退回单列（`data-cols="1"`）。`MutationObserver`（忽略自身 `is-measuring` 与 `style` 变化）、`ResizeObserver`（经 `requestAnimationFrame` 推迟避免 loop error）与 `fonts.ready` 触发重排；量测前后还原 `pageYOffset`，滚动中的页面不被带偏。`is-measuring` 量测态网格仍是两列（卡片临时恢复跨 1），量到的是并排列宽下的自然高度。
+- **卡片**（`.card`，`container-type: inline-size`）：`.card-head`（可选 32px `.card-icon` + `.card-head-text`：`h3` + `.lead`）→ `.rows`（设置行）→ `.card-actions`（卡片内操作）。带预览的卡片是 `.card.has-preview`：封面预览 + `.card-body`；并排卡 `align-items: stretch` 且 `.card-body` 纵向 flex，`.rows { margin-top: auto }` 贴底对齐。嵌套小节只用 `.bi-subs > .bi-sub`（Browser Info 同款；Prism 深度概览嵌在 AI 概览卡内）。
+- **设置行**（`.row`）：`.row-main`（`label` 14/20 常规字重主文字色 + `.hint` 12/18 弱化色）与 `.row-ctl`（控件）两栏，行间 1px `--ui-stroke` 分隔线（首行不画线）。行分隔线、行高、内边距、行块间距、悬浮底色与圆角都是组件令牌（`--ui-row-*`），Chrome / Acorn / Immersive 可去掉分隔线换成悬浮底色。纵向节奏靠统一块间距 + 容器 gap（`--ui-gap-title` 12px、行组之间 `--ui-row-gap`、行组 → 后续块 `--ui-gap-card` 16px、卡片底部 `--ui-pad-card`）；行左右内边距用负外边距抵消。卡片内宽 ≥520px（容器查询）时控件列在右（`minmax(0, 1fr) minmax(220px, 340px)`，列间距 24px），更窄自动上下堆叠；开关行 `.row.switch` 始终「名称在左、开关在右」。
+- **操作行**：`.card-actions` 左右分置——`.card-actions-secondary`（靠左：测试连接 / 查看文档等单次操作 + 状态文本）与 `.card-actions-primary`（靠右：保存 / 导入 / 删除等改配置操作）。**无可见按钮且无状态文字**时整行由统一规则 `:has()` 自动 `display: none`，不占高度、不画分隔线，卡片自动收缩（CardFlow 监听 hidden/class/childList 重排）。不再有页面级 `.actions` 保存栏。
+- **保存按钮**：每个需要输入 / 自定义的板块各自保存；按钮初始 `hidden`，只在表单相对落盘基线有改动时出现（`syncSaveButtons()`），保存成功或改回原值后隐藏；状态提示 `.status` 只反映最近一次主动操作，字段变动即清空。
+- **各分区**：
+  - AI：四张服务卡——通用模型 / Decision 模型 / ASR 服务 / Web Fetch 服务；只放服务配置与凭据，不放功能开关与功能参数。
+  - Prism：AI 概览大卡（内嵌深度概览小节 `.bi-sub#cardDeep`）+ 极速验证、搜索去重两张卡片；页头「对搜索结果进行再处理。」，无总开关。
+  - 增强功能：Edge 商店直链卡片（输入、生成、复制、切换下载命令）。
+  - 新标签页：搜索框（搜索引擎 / 联想来源 / 快速切换）、快捷方式、语音输入（仅开关）；三块各自成卡。
+  - 外观：`#themeGrid` 风格卡 + 常驻声明 `#themeNotice`，不套外层卡片。
+  - 关于：Browser Info 整宽大卡 + 扩展信息整宽卡（`grid-about` 单列）。
+- **测试**：`tests/prism-test.js` 的设置页版式 / 卡片流 / 导航 / 空操作行 / 保存按钮 / 主题令牌断言共同锁定这些规则。
 
 ### 关于页 · Browser Info 与分享报告（2026-12-22）
 
@@ -903,7 +868,7 @@ Firefox Project Nova / HarmonyOS 7 沉浸光感 与对应权利人（Microsoft /
 - **prism-content.css（Bing 搜索页卡片）**：刻意对齐 Bing 原生 `b_ans b_topborder` 卡片视觉（含 Bing 链接色、渐变头），随宿主页面而非本基准。改此文件需以"与原生 Copilot Answer 无违和"为准绳。
   - **优先级（2026-12-04 定）**：AI 概览部分**能照原生 Copilot 就照原生**，照不了（原生形态依赖宽容器、
     与宿主窄列冲突，或原生没有对应状态）才用本基准的 Fluent 2 / WinUI 3 规格补全。
-  - 判断依据必须是**实拍证据**（`research/bing-serp/visual/copilot-answer-new.png`、原生 DOM 快照、
+  - 判断依据必须是**实拍证据**（原生 Copilot Answer 截图、原生 DOM 快照、
     线上截图），不凭印象、不脑补。没有证据就去补证据再改。
   - 照抄时几何/间距/字号按截图量，不按"看起来差不多"；补全时新元素必须与原生元素同一套视觉语言
     （同底色、同圆角、同字号），不能一眼看出是两个体系的拼合。
@@ -912,81 +877,37 @@ Firefox Project Nova / HarmonyOS 7 沉浸光感 与对应权利人（Microsoft /
 **已并入基准（v5.19.36）：** `permission.html`（麦克风授权页）原为独立配色（`#f4f5f7` 底、16px 圆角、
 22px 胶囊按钮、`#0084ff`），与设置页并排时像两个产品。现已改用同一套令牌、字体栈并补深色模式。
 
-## 7. 信息架构：AI 与功能是同级顶级项（v5.2.8 定）
+## 7. 信息架构：AI 服务与功能解耦（v2.0.0 现状）
 
 **命名约定（v5.4.0 起）：功能对外叫 Prism，内部标识符一律小写 `prism` 前缀。**
 存储键 `prismConfig` / `prismDeepConfig`、消息类型 `prism:*`、CSS 类 `.prism-*`、
 变量 `--prism-*`、文件名 `prism-*.js|html|css|svg|png`、卡片 id `prism-card-root`。
-**不要再出现 `si` 前缀**——对外名称与内部标识符不一致，后期维护时最容易踩的就是"改了名字但漏了一处"。
-旧键 `siConfig` / `siDeepConfig` 由 `prism-background.js` 的 `migrateStorage()` 一次性搬到新键并删除，
-读取侧同时保留回退（`res.prismConfig || res.siConfig`），迁移未完成也不会丢配置。
+**不要再出现 `si` 前缀**；存储只保留当前结构，不设旧键（`siConfig` / `siDeepConfig`）合并或迁移层。
 
+**这是硬约束，不是建议。** 设置页分区与工具栏弹窗顶级项必须对应：
 
-**这是硬约束，不是建议。** 工具栏弹窗与设置页的顶级项必须一一对应：
-
-| 顶级项 | 是什么 | 存哪 |
+| 分区 / 顶级项 | 是什么 | 存哪 |
 |---|---|---|
-| **AI** | 全局模型接口：供应商、API 地址、模型名称 | `aiConfig` + `providerKeys[服务商].model` |
-| **Prism** | 第一个使用 AI 的功能：启用开关、要点数、深度概览、Fetch 服务 | `prismConfig` + `prismDeepConfig` + `providerKeys[服务商].fetch` |
-| **增强功能 / 新标签页** | 语音输入与其它增强项 | `voiceConfig` + `voiceCustom` + `providerKeys[服务商].voice` |
+| **AI** | 外部 AI 服务唯一配置中心：通用模型 / Decision 模型 / ASR 服务 / Web Fetch 服务四张服务卡 | `aiConfig` / `aiDecisionConfig` / `asrConfig: { provider }` / `webFetchConfig: { provider }` + `providerKeys[服务商][model\|decision\|voice\|fetch]` |
+| **Prism** | 模块名（不设总开关）：AI 概览（`enabled`）+ 深度概览（内嵌小节）+ 极速验证 + 搜索去重 | `prismConfig`（`enabled / maxPoints / qvEnabled / dedupeEnabled`）+ `prismDeepConfig`（`deepEnabled / deepCount`） |
+| **增强功能** | Edge 商店直链等增强项 | `extSearchConfig` |
+| **新标签页** | 搜索框（搜索引擎 / 联想来源 / 快速切换）、快捷方式、语音输入开关 | `extSearchConfig` / `voiceConfig: { enabled }` / `voiceCustom`（导入的 ASR 供应商） |
 | **外观** | 界面风格：Auto / Fluent / Chrome / Acorn / Immersive Live | `appearanceConfig` |
-| **关于** | 版本与说明 | — |
+| **关于** | Browser Info 与扩展信息 | — |
 
 规则：
 
-- **AI 是全局能力，不是 Prism 的附属**。以后新增任何用到模型的功能，都只读 `aiConfig`，
-  **不许**各自再存一份 provider/endpoint/model，也**不许**把新功能挂到 AI 下面当子项。
-- **密钥按「服务商 × 功能」分格存放在 `providerKeys`**，一个功能只读自己那一格：
-  语音不读模型的 Key，抓取不读模型的 Key，任何一格为空就是未配置，**不设跨功能回退**。
-  新增功能 = 在 `keys.js` 的 `SLOTS` 里加一格，已有服务商的密钥自动按服务商归类，
-  不需要为新功能再设计一套 Key 字段。
-- **Prism 与 AI 平级**。Prism 只是"第一个使用 AI 的功能"，改 Prism 不牵动 AI 配置，反之亦然。
-- **模型 API 地址不限制协议**。LM Studio / Ollama 等本地与自建部署通常不配证书，`http://` 地址
-  （环回、局域网 IP、`.local`、短主机名、Docker 主机名）在保存、获取模型列表与测试连接时一律放行，
-  带 Key 也不拦截，也没有「请使用 HTTPS 地址」这类报错。前后端用同一套本地判定 `localHost`：
-  环回（`localhost` / `*.localhost` / `127.*` / `[::1]` / `0.0.0.0`）、私网 IP（10/8、172.16/12、
-  192.168/16）、链路本地 169.254/16、Tailscale 100.64/10、IPv6 ULA `fc00::/7` 与 `fe80::`、
-  `.local`、`host.docker.internal` / `gateway.docker.internal`、无点主机名都按本地处理；
-  这些地址与 `LM Studio / Ollama` 供应商不强制填 Key（公网地址不填 Key 时仍提示「未填 API Key」）。
-  获取模型列表的消息把 `provider` 一并带给后台，后台按同一规则判定免 Key。
-- **凡是要填端点与凭据的配置块，都提供「测试连接」**：AI 模型、Prism 抓取、语音识别各一个，
-  就地验证连通性与凭据，不要求先保存、也不改动配置。按钮放在该卡片的动作行；
-  语音卡的测试与导入/删除同一行。只有 Prism 页有生成参数与 Fetch 服务（Fetch 是 Prism 自己的
-  第三方依赖，即使它与模型同属 DeepSeek，也归 Prism 管）。
-- 弹窗里两个顶级项各占一张卡，卡头即顶级项名字（`AI` / `Prism`）；
-  不允许把 Prism 的开关塞进 AI 卡。
-- **开关只有一个入口：工具栏面板。** 设置页**不放任何功能开关**，只放该功能的配置项。
-  同一个开关出现在两个地方，迟早会不同步，也让人犹豫该点哪个。
-- **关掉的功能在设置页直接不出现。** `prismConfig.enabled = false` → 顶栏导航的 Prism
-  项与整个分区一起隐藏，hash 落到 `#ai`；`prismDeepConfig.deepEnabled = false` → 「深度概览」
-  与「选源与降级」两张卡隐藏。设置页只呈现「当前开启的功能」的配置。
-  新标签页页同样按此执行：`voiceConfig.enabled = false` → 「语音输入」整块不出现。
-  快捷方式是例外：开关在设置页「快捷方式」卡片与工具栏面板各有一份（`extSearchConfig.showShortcuts`，
-  默认关闭），设置页卡片始终保留以便开启；关闭时新标签页不创建也不读取 `Tab-Bookmark` 目录，
-  首次开启才创建该目录并显示快捷方式。
-- **新标签页页按界面区域分块，一块只装一件事**：搜索框（搜索引擎、联想来源）、快捷方式、
-  语音输入。三块各自独立成卡，不把开关、下拉、说明混进同一张「新标签页」大卡。
-- **子功能不与自己平级。** Prism 分区里，Prism 自身的说明与参数归入「基础选项」一张卡
-  （说明用卡内 `.lead`，紧跟标题），深度概览 作为子功能独立成卡，它的机制说明
-  （来源筛选规则）用卡内 `.sub-block` 收在底部——**三者都不单独占平级卡片**。
-  不在卡片外放游离的说明文字：说明永远属于某一张卡。
-- **深度概览 的抓取服务按供应商硬编码，不开放自定义端点。** 两家的路径、鉴权、返回结构、超时都不同
-  （DeepSeek：`/v1/tools/fetch`、15s、需要自己的 Key；AnySearch：`/v1/extract`、60s、可匿名），
-  让用户填 URL 只会填错。设置页只暴露「抓取服务」下拉与各自需要的 Key，切换时行随之显隐。
-- **从属项在主功能关闭时禁用**：面板里 Prism 关闭时，「深度概览」开关置灰不可点（不是隐藏——
-  要让用户知道开启主功能后它还存在）。
-- **主开关放在卡片标题行，不要单独占一行。** 面板里 `Prism`（标题 + 描述 + 右侧开关）
-  是一行，它下面的「深度概览」缩进 16（相对卡片内边距，总 32）并加分隔线。
-  **不要**用一行「启用」去表达主开关——那样它和子开关看起来平级，层级就塌了。
-  卡片内所有内容行用同一条缩进线，标题层与内容层靠缩进分开。
-- 设置页的保存**必须先读后合并**：它只写配置字段，开关值从存储里带过来，否则保存会把开关抹掉。
-- 旧的扁平结构（模型字段混在 `prismConfig`）由 `prism-background.js` 的 `normalizeConfig` 一次性迁移到
-  `aiConfig` 并回写清理；读取侧统一拿到合并视图（`cfg.model` / `cfg.deepEnabled` 等字段名不变）。
-- 旧版散落的 `aiConfig.key` / `voiceConfig.key` / `prismDeepConfig.fetchKey|anysearchKey` 由
-  `keys.js` 的 `migrate()` 一次性搬进 `providerKeys` 对应格；旧版「留空就复用模型 Key」的组合，
-  迁移时**复制一份**到语音/抓取格（保持升级前可用），此后各格独立，改一处不影响另一处。
-  `providerKeys` 一旦存在就只认它，旧字段不再参与解析，也不再有「留空借用别处 Key」的规则。
-- 回归锁 4 条在 `tests/prism-test.js`（导航并列、弹窗两卡、写 aiConfig、后台读三键）。
+- **AI 板块是外部 AI 服务的唯一配置中心**：服务卡只描述服务本身与凭据，不与具体功能绑定、不写优先级、不出现「供…引用」式架构说明；功能只是使用者，优先级由引用服务的功能自己决定。AI 页不放任何功能开关或功能参数。
+- **功能配置只放开自己的开关与参数**，服务选择一律读 AI 服务配置；`services.js`（`OverseasServices.asrOf / fetchOf`）只做当前服务归一与默认值，不提供迁移。新增服务 = 服务卡 + 独立 `xxxConfig`（`{ provider }`）+ `keys.js` 的 `SLOTS` 新格 + `services.js` 注册。
+- **密钥只住在 `providerKeys[服务商][功能格]`**（`model` / `decision` / `voice` / `fetch`），服务配置与功能配置里都不存 `key` 字段；一个功能只读自己那一格，不跨功能借用、不设回退。
+- **Prism 与 AI 平级**；Prism 为模块名不设总开关，`prismConfig.enabled` 即 AI 概览开关；AI 概览卡内用 `.bi-sub#cardDeep` 嵌深度概览（关闭时下属设置置灰禁用、`#deepCount` / `#saveDeep` disabled），极速验证与搜索去重各自独立成卡、不依赖 AI 概览。
+- **设置页分区与配置常驻**：开关只控制启用状态，不按开关隐藏分区 / 卡片 / 配置项；工具栏面板 7 个开关（AI 概览、深度概览、极速验证、搜索去重、语音输入、快捷方式、无感下载）在设置页都有同名入口并共用存储。
+- **无页面级总保存**：开关 / 选项即改即生效，输入 / 自定义板块各自带保存按钮（仅在有未保存改动时显示）；工具栏面板只做能当场拨动的开关，不加载 keys.js / services.js、不读写 AI 服务配置与凭据。
+- **模型 API 地址不限制协议**：LM Studio / Ollama 等本地与自建部署通常不配证书，`http://` 地址（环回、局域网 IP、`.local`、短主机名、Docker 主机名）在保存、获取模型列表与测试连接时一律放行，带 Key 也不拦截；`localHost` 规则前后端一致：环回（`localhost` / `*.localhost` / `127.*` / `[::1]` / `0.0.0.0`）、私网 IP（10/8、172.16/12、192.168/16）、链路本地 169.254/16、Tailscale 100.64/10、IPv6 ULA `fc00::/7` 与 `fe80::`、`.local`、`host.docker.internal` / `gateway.docker.internal`、无点主机名都按本地处理；本地服务与 `lmstudio` / `ollama` 供应商不强制 Key（公网地址不填 Key 仍提示「未填 API Key」）。获取模型列表把 `provider` 一并带后台，后台按同一规则判定免 Key。
+- **凡是要填端点与凭据的配置块都提供「测试连接」**（通用模型、Decision 模型、Web Fetch、ASR 各一个），就地验证连通性与凭据，不要求先保存、不改配置；按钮放在卡片操作行。获取模型 / 测试连接的结果按发起时快照校验（配置变了就丢弃），避免过时结果覆盖当前表单。
+- **Web Fetch 抓取服务按供应商硬编码，不开放自定义端点**（DeepSeek `/v1/tools/fetch` 15s 需 Key；AnySearch `/v1/extract` 60s 可匿名；默认 AnySearch）；配置与凭据只在 AI 页 Web Fetch 服务卡，深度概览只在简介写「网页正文由 Web Fetch 服务提供支持」。
+- **弹窗只放能当场开关的功能**：三张卡 Prism / 新标签页 / 增强功能；页眉为标识 + `Overseas` + 「设置」按钮，底部无整行按钮，保存反馈固定浮层。
+- 回归锁见 `tests/prism-test.js`（服务卡文案、存储分层、密钥格、卡片流、导航、开关同步、状态时机等）。
 
 ## 8. 校准状态（2026-12-03）
 
@@ -1038,7 +959,7 @@ Firefox Project Nova / HarmonyOS 7 沉浸光感 与对应权利人（Microsoft /
   **新标签页顶部品牌位**（`newtab.html` 的 `.hero-logo`，48–80px）、
   **扩展图标**（`icons/prism-16/32/48.png`，manifest `icons`）、
   **新标签页的标签页图标**（`<link rel="icon" href="icons/prism-32.png">`）。
-  预览：`research/bing-serp/logo/sheet-current.py` → `current-mark-2x.png`。
+  预览：把同一份 SVG 放大 2× 渲染成图核对轮廓与圆角。
 - **扩展图标必须从内联 SVG 导出（v5.19.43 起的硬规则）**：
   `icons/prism-16/32/48/128.png` 是 `MARK_SVG` 的渲染产物，**不得手工编辑、也不要从旧文件复制**。
   导出方式：把同一份 SVG 存成独立文件 → Chrome 按目标尺寸截图并保留透明
@@ -1055,7 +976,7 @@ Firefox Project Nova / HarmonyOS 7 沉浸光感 与对应权利人（Microsoft /
   - **头条搜索的图标不是 AI 重绘的**：它是红底白「头条」二字，字形复杂，模型容易写错笔画。
     改用**位图描迹**（PIL 逐像素走边界 → 道格拉斯-普克简化）：只取红色条带与白色字形两层，
     丢弃站点 favicon 里的白色底板（否则深色模式下是一块白方块），256px 源 → 24 视口，
-    笔画误差 <1.5px（在 20px 显示尺寸上不可见）。做法留在 `.workbuddy/toutiao/trace2.py`。
+    笔画误差 <1.5px（在 20px 显示尺寸上不可见）。做法为一次性本地描迹脚本，不随仓库分发。
 - **历史**：单层「方块套斜方」（5.1.6）→ 三层等比 0.657、角不贴边（5.1.7）→
   过渡/发光/光团等十几种方案（全否，已删）→ 3/5 分点内接、三层尖角（5.2.0）→
   3/5 分点内接 + 内两层圆角 3.3/2.4（5.2.1）→ 应用到新标签页三处（5.2.2）→
@@ -1094,8 +1015,8 @@ Firefox Project Nova / HarmonyOS 7 沉浸光感 与对应权利人（Microsoft /
 
 ## 10. 来源区（sources）的「+N more」（v5.2.6）
 
-**基准是原生 Copilot，不是本基准的 WinUI 控件规格。** 证据：`research/bing-serp/visual/copilot-answer-new.png`
-（原生 `5 Sources` + 2 张来源卡 + 末尾 `+3 more` 卡片块，一行铺满）。
+**基准是原生 Copilot，不是本基准的 WinUI 控件规格。** 证据：原生 Copilot Answer 截图
+（`5 Sources` + 2 张来源卡 + 末尾 `+3 more` 卡片块，一行铺满）。
 
 - **标题写来源总数**（`8 Sources`），不是可见卡数——原生就是「5 Sources 但只铺 2 张卡」。
   深度概览 开启时后缀 `(N in depth)`。
@@ -1115,7 +1036,7 @@ Firefox Project Nova / HarmonyOS 7 沉浸光感 与对应权利人（Microsoft /
   失败 → `(depth failed)`（`prism-deep-warn`，琥珀色）。
   **不要静默降级**——`deepCount=0` 时标题毫无变化，用户会以为功能从来没触发过（v5.4.1 修的就是这个）。
 - 回归锁在 `tests/prism-test.js`（5 条：真展开、标题写总数、88px 卡片块、禁浮动、展开用 grid）。
-- 验证页：`research/bing-serp/more-demo/index.html`（`?w=980` `?open=1` `?dark=1` `?narrow=1`）。
+- 宽列 / 窄列、展开 / 收起与深色状态在开发期逐项实测。
 
 ## 11. 界面文案规范（v5.5.1 定）
 
@@ -1204,8 +1125,7 @@ Firefox Project Nova / HarmonyOS 7 沉浸光感 与对应权利人（Microsoft /
 | 接口地址 | API 地址 | 接口地址 |
 | 下拉里「自己填」的那一项 | 自定义 | 自定义… |
 
-按角色命名的选项保持角色名：搜索引擎、联想来源、识别服务。它们回答的是「这一步由谁来做」，
-不是「哪家厂商」，不换成「供应商」。同一个概念在同一个位置只用一个名字。
+按角色命名的选项保持角色名：搜索引擎、联想来源、ASR 服务。ASR 服务卡里选择具体服务的字段统一叫「供应商」。同一个概念在同一个位置只用一个名字。
 
 **下拉选项是值，不是动作。** 选项名只用名词或名词短语，不带省略号、不带括号补充；
 省略号只留给进行中的状态（`正在聆听…`、`正在识别…`）。选项选中后需要补填内容时，
@@ -1729,11 +1649,11 @@ connect-src 'self' https: http: wss: ws:;
 选中态换 `--surface` 底加 `0 1px 2px rgba(0,0,0,.10)` 阴影。原生 radio 在小尺寸下
 边缘粗糙、与 Fluent 的其他控件不在一个语汇里，最多只能当兜底。
 
-- **自动获取**：按网址现取，候选顺序 `站点/favicon.ico` → `_favicon/` 缓存 → 名称首字
+- **自动获取**：读取本地 `_favicon/` 缓存 → 名称首字（打开新标签页不请求站点图标）
 - **手动输入**：展开 URL 输入框，填完即时预览
 
-`autoIconUrls()` 现在把 `origin + '/favicon.ico'` 放在首位，**不依赖用户是否访问过该站**，
-这才是「立刻联网拉取」。`_favicon/` 只是本地缓存，作为第二候选。
+`autoIconUrls()` 只返回 `_favicon/` 缓存地址，不再向 `origin + '/favicon.ico'` 发请求：
+打开新标签页不会触发对快捷方式站点的外部请求；手动填写的自定义图标地址仍按用户填写加载。
 
 保存时只有手动模式才写入自定义图标，自动模式存空串（由快捷方式磁贴自己取）。
 
@@ -1759,61 +1679,33 @@ connect-src 'self' https: http: wss: ws:;
 - 保存校验失败（非法网址 / 排序非数字）不关闭弹窗，错误写在 `#sc-tip`（危险色），
   例如「请输入有效的 http(s) 网址」。
 
-## 17. 设置页的显隐依赖「开关状态」
+## 17. 设置页分区常驻与配置生效
 
-顶栏导航的 Prism 分区按 `prismConfig.enabled` 显隐。这里有两个必须守住的点：
-
-**一、同名函数会互相覆盖。** `prism-options.js` 里曾同时存在：
-
-```js
-function pick(src, keys) { ... }          // 字段提取
-function pick(v) { return v === 'quark' || v === 'yuanbao' ? v : 'bing'; }  // 引擎白名单
-```
-
-后者覆盖前者，于是所有 `pick(legacy, ['enabled','maxPoints'])` 都返回字符串 `'bing'`，
-`si.enabled` 恒为 false —— **Prism 开着，顶栏却永远不出现**。
-在功能面板里关一次再开一次，走的是 `storage.onChanged` 那条不经过 `pick` 的路径，才显示出来。
-
-引擎白名单已改名 `pickEngine`。**同一个作用域里出现两个同名函数声明，后面的静默覆盖前面的，
-不报错、不警告。**
-
-**二、新旧键要按字段合并，不能整体二选一。**
-
-```js
-// 错：prismConfig 是空对象时（truthy），siConfig 里的值整个被忽略
-var legacy = res.prismConfig || res.siConfig || {};
-
-// 对：新键覆盖旧键，但旧键独有的字段保留
-var legacy = Object.assign({}, res.siConfig || {}, res.prismConfig || {});
-```
-
-`prism-popup.js` / `prism-options.js` / `prism-content.js` 共 7 处已统一。
+- **分区常驻**：顶栏 6 个分区与各自内容始终存在，不随开关状态隐藏（`#prism` 不会回落 `#ai`；关闭的状态下仍可查看与预填配置）。`prismConfig.enabled = false` 只是关闭 AI 概览功能，不是隐藏 Prism 分区。
+- **开关只控制启用状态**：Prism 不设总开关；AI 概览关闭时：深度概览开关禁用置灰、`voiceConfig.enabled = false` 时新标签页麦克风隐藏并换为搜索按钮（设置页语音卡仍常驻，只切预览）；深度概览关闭时 `#cardDeep.is-disabled` 置灰、`#deepCount` 与 `#saveDeep` 禁用；快速切换关闭时三个常用引擎下拉禁用。
+- **配置生效方式**：开关、下拉、主题即改即生效；需要输入 / 自定义的板块各自带保存按钮，只有表单相对落盘基线有改动时才显示；状态提示只反映最近一次主动操作，字段变动即清空。保存按钮、空操作行与卡片流自动收缩见 §5.8。
+- **单一存储结构，无旧版兼容层**：`aiConfig` / `aiDecisionConfig` / `asrConfig` / `webFetchConfig` 是服务配置唯一真源；`prismConfig` / `prismDeepConfig` / `voiceConfig` 只放功能开关与参数；凭据只在 `providerKeys`。`prism-background.js` 的 `normalizeConfig` 只按当前结构合并扁平视图；不再有 `siConfig` / `siDeepConfig`、扁平 `prismConfig` 模型字段或散落 `key` 的迁移 / 回退代码；设置页 hash 只认页面 id，不再保留旧 hash 别名。
+- **同名函数陷阱**：`prism-options.js` 里曾同时存在 `pick(src, keys)` 与 `pick(v)`，后者覆盖前者导致配置恒为默认值。现在字段提取只有 `pick(src, keys)`，引擎白名单用 `pickFrom`；不要在同一个作用域里声明同名函数。
 
 ## 18. 弹窗只放能当场开关的功能
 
-工具栏面板是速操作用，**不放需要跳转才能配置的东西**。模型接口、API Key 这类
-进去也是点一下跳设置，除了占位置没有别的作用——直接删掉，底部留一个「打开设置」够了。
+工具栏面板是速操作用，**不放需要跳转才能配置的东西**；完整配置在设置页。
 
 当前弹窗三张卡，全部是能当场拨动的开关：
 
 | 卡 | 开关 | 写入 |
 |---|---|---|
-| Prism | Prism / 深度概览 | `prismConfig` / `prismDeepConfig` |
+| Prism | AI 概览 / 深度概览（缩进从属）/ 极速验证 / 搜索去重 | `prismConfig` / `prismDeepConfig` |
 | 新标签页 | 语音输入 / 快捷方式 | `voiceConfig` / `extSearchConfig` |
 | 增强功能 | 无感下载 | `extSearchConfig` |
 
-加「打开设置」共 3 类可交互元素。旧的 AI 卡片（只能跳转）已移除。
+页眉只有标识、`Overseas` 与右侧「设置」按钮（`.head-btn#openOptions`）；底部无整行按钮，保存反馈为固定浮层 `.msg`。弹窗不加载 `keys.js` / `services.js`，不读写 AI 服务配置与凭据。
 
-**默认值**：无感下载 `!== false`（默认开），语音输入 `!== false`（默认开），快捷方式 `showShortcuts` `!!`（默认关，首次开启才创建
-`Tab-Bookmark` 文件夹）。默认值与设置页保持一致，不要在弹窗里另立一套。
+**默认值**：无感下载 `!== false`（默认开），语音输入 `!== false`（默认开），快捷方式 `showShortcuts` `!!`（默认关，首次开启才创建 `Tab-Bookmark` 文件夹），深度概览 `!!`（默认关），极速验证 / 搜索去重 `!== false`（默认开）。默认值与设置页保持一致，不要在弹窗里另立一套。
 
-**关掉的功能在界面上不留残影。** `voiceConfig.enabled = false` → 新标签页搜索框右侧
-不再出现麦克风，同一个位置换成搜索按钮（提交表单）；设置页的「语音输入」分区一起隐藏。
-开关只在这里，设置页不放第二个。
+**关闭功能时**：新标签页搜索框右侧不再出现麦克风，同一个位置换成搜索按钮（提交表单）；设置页分区不隐藏（只切换预览 / 禁用从属项）。
 
-**缩进只给从属项**：`.top-card .row.sub { padding-left: 32px }`。
-不能写成 `.top-card .row`——那会把卡片下的主项也缩进一级，
-看起来像挂在标题下面的子项（深度概览 是子项，无感下载不是）。
+**缩进只给从属项**：`.top-card .row.sub { padding-left: 32px }`，深度概览再缩进一级 `.row.sub.sub2`；不能写成 `.top-card .row`——那会把主项也缩进一级。
 
 ## 19. 无障碍与可访问性基线（v5.19.3）
 

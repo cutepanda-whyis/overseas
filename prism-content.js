@@ -52,6 +52,7 @@
     var out = [];
     for (var i = 0; i < nodes.length && out.length < MAX_SOURCES; i++) {
       var li = nodes[i];
+      if (li.classList && li.classList.contains('prism-deduped')) continue;
       var a = li.querySelector('h2 a');
       if (!a) continue;
       var url = safeLink(a.href || '');
@@ -478,11 +479,21 @@
     'de-at': 'Deutsch (Österreich)', 'fr-ca': 'Français (Canada)'
   };
 
+  /* 语言标签只接受 BCP-47 形状（2–3 位主语言 + 可选子标签，最多 35 字符）：
+     setlang / SRCHLANG 来自页面地址与 cookie，不能把任意文本带进提示词；不合形状的值跳过、继续兜底 */
+  var LANG_TAG_RE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+  function normalizeLangTag(raw) {
+    var t = String(raw == null ? '' : raw).trim().replace(/_/g, '-');
+    if (!t || t.length > 35 || !LANG_TAG_RE.test(t)) return '';
+    return t;
+  }
+
   function langNameOf(tag) {
-    var t = String(tag || '').trim().toLowerCase().replace(/_/g, '-');
+    var t = normalizeLangTag(tag);
     if (!t) return '';
-    if (LANG_NAMES[t]) return LANG_NAMES[t];
-    return LANG_NAMES[t.split('-')[0]] || ('语言代码 ' + String(tag).trim());
+    var key = t.toLowerCase();
+    if (LANG_NAMES[key]) return LANG_NAMES[key];
+    return LANG_NAMES[key.split('-')[0]] || ('语言代码 ' + t);
   }
 
   function detectUserLanguage() {
@@ -495,18 +506,17 @@
         var dec = val;
         try { dec = decodeURIComponent(val); } catch (e1) {} // 值未编码或含杂散 % 时用原文
         var f = /(?:^|&)SRCHLANG=([^&]*)/.exec(dec);
-        if (f && f[1]) tag = f[1];
+        if (f && f[1]) tag = normalizeLangTag(f[1]);
       }
     } catch (e2) {}
     // 2) 结果页 URL 的 setlang 参数
     if (!tag) {
-      try { tag = new URL(location.href).searchParams.get('setlang') || ''; } catch (e3) {}
+      try { tag = normalizeLangTag(new URL(location.href).searchParams.get('setlang')); } catch (e3) {}
     }
     // 3) <html lang>（国内版实测为 zh）
-    if (!tag) tag = (document.documentElement && document.documentElement.getAttribute('lang')) || '';
+    if (!tag) tag = normalizeLangTag((document.documentElement && document.documentElement.getAttribute('lang')) || '');
     // 4) 浏览器界面语言兜底
-    if (!tag) tag = (navigator.language || '').trim();
-    tag = String(tag).trim();
+    if (!tag) tag = normalizeLangTag(navigator.language || '');
     if (!tag) return null;
     return { tag: tag, name: langNameOf(tag) };
   }
@@ -520,7 +530,9 @@
    * 现改为：让位只是临时状态，定时复查；查询变化主动重生成；卡片被清可自愈。 */
 
   var state = {
-    enabled: false,
+    enabled: false,   // AI 概览开关（Prism 不设总开关，其余功能各自独立）
+    qvEnabled: false,  // 极速验证：开关打开时在结果前标注「存疑」
+    dedupeEnabled: false, // 搜索去重：开关打开时折叠相似结果
     q: '',            // 当前卡片对应的查询词
     suppressed: false, // 因原生总结而临时让位
     inflight: '',     // 正在请求的查询词
@@ -633,7 +645,7 @@
       if (!res || !res.ok) {
         var err = (res && res.error) || '生成失败';
         cache[q] = { ok: false, error: err };
-        if (err === 'disabled') showStatus(card2, 'err', 'Prism 未启用，请在扩展设置中开启');
+        if (err === 'disabled') showStatus(card2, 'err', 'AI 概览未启用，请在扩展设置中开启');
         else showStatus(card2, 'err', err, true);
         return;
       }
@@ -642,15 +654,312 @@
     });
   }
 
-  /* ---------- 扩展搜索：在「国内版 / 国际版」右侧加夸克入口 ---------- */
+  /* ---------- 极速验证：在可能失实的搜索结果前标注橙色「存疑」标签 ----------
+   * 仅使用搜索结果标题与简介，交给后台 Decision 模型（TypeSafe /v1/systemone）或全局模型快速判断；
+   * 异步执行、不读取链接正文、不阻塞结果展示；只给未通过验证的结果加标签。
+   * 只验证当前结果页：首次进来验第一页；翻页后按新页重新验证（上限 50 条只是安全保底）。 */
+  var QV_MAX_ITEMS = 50;
+  var qv = { query: '', page: '', key: '', suspects: [], seq: 0, timer: null };
+
+  /* 当前结果页：优先看分页条的当前页标记（换页时随结果一起更新）；
+     没有分页条时按 URL 的 first 参数折算（Bing：first=11 是第 2 页，21 是第 3 页）。 */
+  function currentPage() {
+    var cur = typeof document !== 'undefined' && document.querySelector
+      ? document.querySelector('.b_pag .sb_pagS, .b_pag [aria-current="page"]')
+      : null;
+    var txt = cur ? textOf(cur) : '';
+    if (/^\d+$/.test(txt)) return txt;
+    try {
+      var first = parseInt(new URL(location.href).searchParams.get('first') || '', 10);
+      if (first > 1) return String(Math.floor((first - 1) / 10) + 1);
+    } catch (e) {}
+    return '1';
+  }
+
+  function quickVerifyItems() {
+    var nodes = document.querySelectorAll('#b_results > li.b_algo');
+    var out = [];
+    for (var i = 0; i < nodes.length && out.length < QV_MAX_ITEMS; i++) {
+      var li = nodes[i];
+      if (!li || li.id === CARD_ID) continue;
+      if (li.classList && li.classList.contains('prism-deduped')) continue;
+      var a = li.querySelector('h2 a');
+      if (!a) continue;
+      var title = textOf(a);
+      if (!title) continue;
+      var snippet = textOf(li.querySelector('.b_caption p, .b_snippet, p')) || '';
+      out.push({ el: li, title: title.slice(0, 160), snippet: snippet.slice(0, 300) });
+    }
+    return out;
+  }
+
+  function qvSignature(items) {
+    return items.map(function (it) { return it.title + '\u0001' + it.snippet; }).join('\u0002');
+  }
+
+  function removeQuickVerifyTags() {
+    var tags = document.querySelectorAll('#b_results .prism-qv-tag');
+    for (var i = 0; i < tags.length; i++) {
+      if (tags[i].parentNode) tags[i].parentNode.removeChild(tags[i]);
+    }
+  }
+
+  function addSuspectTag(li) {
+    if (!li || li.querySelector('.prism-qv-tag')) return;
+    var tag = el('span', 'prism-qv-tag', '存疑');
+    tag.setAttribute('data-prism-qv', '1');
+    tag.setAttribute('title', '极速验证：该结果可能违背客观物理规律或常识');
+    var h2 = li.querySelector('h2');
+    if (h2) h2.insertBefore(tag, h2.firstChild);
+    else li.insertBefore(tag, li.firstChild);
+  }
+
+  function applySuspectTags(suspects) {
+    var items = quickVerifyItems();
+    (suspects || []).forEach(function (n) {
+      if (items[n]) addSuspectTag(items[n].el);
+    });
+  }
+
+  function ensureQuickVerify() {
+    if (!state.qvEnabled) { removeQuickVerifyTags(); return; }
+    var q = query();
+    if (!q) return;
+    var items = quickVerifyItems();
+    if (!items.length) return; // 结果区尚未渲染：DOM 观察与定时器会再次触发
+    var sig = qvSignature(items);
+    var page = currentPage();
+    var key = page + '|' + q + '|' + sig;
+    if (qv.query !== q || qv.page !== page) {
+      removeQuickVerifyTags();
+      qv.query = q;
+      qv.page = page;
+      qv.key = '';
+      qv.suspects = [];
+    }
+    if (qv.key === key) {
+      applySuspectTags(qv.suspects); // 已判定：结果节点被重绘时补回标签
+      return;
+    }
+    removeQuickVerifyTags();
+    qv.key = key;
+    qv.suspects = [];
+    var seq = ++qv.seq;
+    var payload = items.map(function (it) { return { title: it.title, snippet: it.snippet }; });
+    chrome.runtime.sendMessage({ type: 'prism:quickVerify', items: payload }, function (res) {
+      if (seq !== qv.seq) return;
+      if (chrome.runtime.lastError) return;
+      if (!res || !res.ok || !Array.isArray(res.suspects)) return; // 未配置模型或失败：静默不标注
+      if (query() !== q || currentPage() !== page) return;
+      var cur = quickVerifyItems();
+      if (qvSignature(cur) !== sig) {
+        qv.key = '';
+        scheduleQuickVerify(120);
+        return;
+      }
+      qv.suspects = res.suspects;
+      applySuspectTags(res.suspects);
+    });
+  }
+
+  function scheduleQuickVerify(delay) {
+    if (qv.timer) return; // 已排队：不因后续 DOM 抖动不断重置倒计时
+    qv.timer = setTimeout(function () {
+      qv.timer = null;
+      ensureQuickVerify();
+    }, delay == null ? 600 : delay);
+  }
+
+  function resetQuickVerify() {
+    if (qv.timer) { clearTimeout(qv.timer); qv.timer = null; }
+    qv.seq++;
+    qv.query = '';
+    qv.page = '';
+    qv.key = '';
+    qv.suspects = [];
+    removeQuickVerifyTags();
+  }
+
+  /* 搜索去重：算法统一由 dedupe.js（OverseasDedupe）提供，与概览选源共用同一套
+     归一化 → 3-gram 指纹 → Jaccard / 包含度 判重；内容脚本只负责 DOM 应用。 */
+  var DEDUPE_MAX_ITEMS = 50;
+  var DD = (typeof OverseasDedupe !== 'undefined') ? OverseasDedupe : null;
+
+  /* ---------- 搜索去重：DOM 应用（隐藏相似项 + 每组一条折叠卡片） ----------
+   * 相似组各自独立：A 与 A1/A2 相似就只在 A 下面放一张折叠卡，B 与 B1/B2 相似就只在 B 下面放一张；
+   * 不做页面底部汇总卡。 */
+  var dedupe = { els: null, contentSig: '', hidden: [], open: {} };
+
+  function dedupeItems() {
+    var nodes = document.querySelectorAll('#b_results > li.b_algo');
+    var out = [];
+    for (var i = 0; i < nodes.length && out.length < DEDUPE_MAX_ITEMS; i++) {
+      var li = nodes[i];
+      if (!li || li.id === CARD_ID) continue;
+      var a = li.querySelector('h2 a');
+      if (!a) continue;
+      var title = textOf(a);
+      if (!title) continue;
+      var snippet = textOf(li.querySelector('.b_caption p, .b_snippet, p')) || '';
+      out.push({ el: li, title: title.slice(0, 200), snippet: snippet.slice(0, 400), url: a.href || '' });
+    }
+    return out;
+  }
+
+  function removeDedupeCards() {
+    var cards = document.querySelectorAll('#b_results > li.prism-dedupe');
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i].parentNode) cards[i].parentNode.removeChild(cards[i]);
+    }
+  }
+
+  function clearDedupeMarks() {
+    var marks = document.querySelectorAll('#b_results > li.b_algo.prism-deduped');
+    for (var i = 0; i < marks.length; i++) {
+      marks[i].classList.remove('prism-deduped');
+      marks[i].removeAttribute('data-prism-dedup');
+    }
+  }
+
+  function resetDedupe() {
+    removeDedupeCards();
+    clearDedupeMarks();
+    dedupe.els = null;
+    dedupe.contentSig = '';
+    dedupe.hidden = [];
+    dedupe.open = {};
+  }
+
+  function openDedupeList(root, open) {
+    if (!root) return;
+    var key = String(root.getAttribute('data-dedupe-key') || '');
+    dedupe.open[key] = !!open;
+    var btn = root.querySelector('.prism-dedupe-toggle');
+    var list = root.querySelector('.prism-dedupe-list');
+    var act = root.querySelector('.prism-dedupe-action');
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (list) list.hidden = !open;
+    root.classList.toggle('is-open', !!open);
+    if (act) act.textContent = open ? '收起' : ('展开 ' + (root.getAttribute('data-dedupe-count') || '') + ' 条');
+  }
+
+  function buildDedupeCard(hiddenItems, key) {
+    var count = hiddenItems.length;
+    var root = el('li', 'prism-dedupe');
+    root.setAttribute('data-dedupe-key', String(key));
+    root.setAttribute('data-dedupe-count', String(count));
+    var box = el('div', 'prism-dedupe-box');
+    var btn = el('button', 'prism-dedupe-toggle');
+    btn.type = 'button';
+    btn.setAttribute('aria-expanded', 'false');
+    var listId = 'prism-dedupe-list-' + key;
+    btn.setAttribute('aria-controls', listId);
+    var mark = el('span', 'prism-dedupe-mark');
+    mark.setAttribute('aria-hidden', 'true');
+    mark.innerHTML = MARK_SVG.replace(/prism-mk-grad/g, 'prism-dedupe-mk-grad-' + key);
+    btn.appendChild(mark);
+    btn.appendChild(el('span', 'prism-dedupe-name', '搜索去重'));
+    btn.appendChild(el('span', 'prism-dedupe-sum', '已折叠 ' + count + ' 条相似结果'));
+    btn.appendChild(el('span', 'prism-dedupe-action', '展开 ' + count + ' 条'));
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      openDedupeList(root, !root.classList.contains('is-open'));
+    });
+    box.appendChild(btn);
+    var list = el('div', 'prism-dedupe-list');
+    list.id = listId;
+    list.hidden = true;
+    hiddenItems.forEach(function (it) {
+      var a = el('a', 'prism-dedupe-item');
+      a.href = safeLink(it.url);
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.appendChild(el('span', 'prism-dedupe-item-title', it.title));
+      var line = el('span', 'prism-dedupe-item-url');
+      var icon = faviconOf(it.el, safeUrl(it.url));
+      if (icon) {
+        var img = el('img', 'prism-dedupe-favicon');
+        img.alt = '';
+        img.addEventListener('error', function () { img.style.display = 'none'; });
+        img.src = icon;
+        line.appendChild(img);
+      }
+      var shownHost = DD ? DD.host(it.url) : '';
+      line.appendChild(el('span', '', shownHost || it.url));
+      a.appendChild(line);
+      list.appendChild(a);
+    });
+    box.appendChild(list);
+    root.appendChild(box);
+    return root;
+  }
+
+  function ensureDedupe() {
+    if (!state.dedupeEnabled) { resetDedupe(); return; }
+    var items = dedupeItems();
+    var plan = DD ? DD.planResults(items) : { hidden: [], groups: [] };
+    var hiddenEls = plan.hidden.map(function (i) { return items[i].el; });
+    var contentSig = items.map(function (it) { return it.title + '\u0001' + it.url; }).join('\u0002');
+    var contentChanged = dedupe.contentSig !== contentSig;
+    // 结果与折叠状态都没变：不写 DOM，避免观察器自己触发自己
+    if (dedupe.els && dedupe.els.length === items.length && !contentChanged
+        && dedupe.hidden.join(',') === plan.hidden.join(',')) {
+      var sameEls = true;
+      for (var i = 0; i < items.length; i++) if (items[i].el !== dedupe.els[i]) { sameEls = false; break; }
+      if (sameEls) {
+        var marksOk = true;
+        for (var h = 0; h < hiddenEls.length; h++) if (!hiddenEls[h].classList.contains('prism-deduped')) { marksOk = false; break; }
+        var cards = document.querySelectorAll('#b_results > li.prism-dedupe');
+        var cardsOk = cards.length === plan.groups.length;
+        if (cardsOk) {
+          for (var g = 0; g < plan.groups.length; g++) {
+            var anchorEl = items[plan.groups[g].keep].el;
+            var key = String(plan.groups[g].keep);
+            var found = null;
+            for (var c = 0; c < cards.length; c++) if (cards[c].getAttribute('data-dedupe-key') === key) { found = cards[c]; break; }
+            if (!found || found.previousElementSibling !== anchorEl) { cardsOk = false; break; }
+          }
+        }
+        if (marksOk && cardsOk) return;
+      }
+    }
+    clearDedupeMarks();
+    hiddenEls.forEach(function (li) {
+      li.classList.add('prism-deduped');
+      li.setAttribute('data-prism-dedup', '1');
+    });
+    removeDedupeCards();
+    dedupe.els = items.map(function (it) { return it.el; });
+    if (contentChanged) dedupe.open = {};
+    dedupe.contentSig = contentSig;
+    dedupe.hidden = plan.hidden;
+    if (!plan.groups.length) return;
+    var results = document.getElementById('b_results');
+    // 每个相似组一张折叠卡：紧跟在保留的那条结果下面（A 下面放 A1/A2，B 下面放 B1/B2）
+    plan.groups.forEach(function (group) {
+      var key = String(group.keep);
+      var card = buildDedupeCard(group.hidden.map(function (i) { return items[i]; }), key);
+      var anchor = items[group.keep] && items[group.keep].el;
+      if (anchor && anchor.parentNode) {
+        anchor.parentNode.insertBefore(card, anchor.nextSibling);
+      } else if (results) {
+        results.insertBefore(card, results.querySelector('.b_pag'));
+      }
+      if (dedupe.open[key]) openDedupeList(card, true);
+    });
+  }
+
   function init() {
     /* 内容脚本不再直接读存储（后台已把 storage.local 限制在可信上下文），
-       开关经后台 prism:getConfig 取；旧键 siConfig 的合并在后台完成 */
+       开关经后台 prism:getConfig 取 */
     chrome.runtime.sendMessage({ type: 'prism:getConfig' }, function (res) {
       void chrome.runtime.lastError;
       state.enabled = !!(res && res.enabled);
-      if (!state.enabled) return; // 未启用：不注入、不改动页面
-      ensureOverview(true);
+      state.qvEnabled = !!(res && res.qvEnabled);
+      state.dedupeEnabled = !!(res && res.dedupeEnabled);
+      if (state.enabled) ensureOverview(true);
+      ensureDedupe(); // 同步执行，零网络，几乎与结果同时出现
+      scheduleQuickVerify(350);
     });
   }
 
@@ -665,6 +974,8 @@
       ensureQueued = true;
       setTimeout(function () {
         ensureQueued = false;
+        ensureDedupe();
+        scheduleQuickVerify();
         var card = document.getElementById(CARD_ID);
         var cardInPlace = card && card.parentElement && card.parentElement.id === 'b_results'
           && card.parentElement.firstChild === card;
@@ -676,9 +987,10 @@
     observer.observe(document.body, { childList: true, subtree: true });
   }
 
-  // 查询变化跟踪：软导航（pushState/replaceState/popstate）与普通跳转都覆盖。
+  // 查询与翻页跟踪：软导航（pushState/replaceState/popstate）与普通跳转都覆盖。
   // 500ms 轮询成本可忽略，且不受 Bing 内部路由实现变化影响。
   var lastHref = (typeof location !== 'undefined' && location.href) || '';
+  var lastPage = (typeof currentPage === 'function') ? currentPage() : '1';
   function watchQuery() {
     setInterval(function () {
       var href = (typeof location !== 'undefined' && location.href) || '';
@@ -686,14 +998,28 @@
       lastHref = href;
       var oldQ = state.q;
       var q = query();
-      if (q === oldQ) return;
+      if (q === oldQ) {
+        // 同一查询词翻页：清掉上一页的标签，等新一页结果渲染后重新触发验证
+        var page = currentPage();
+        if (page !== lastPage) {
+          lastPage = page;
+          resetQuickVerify();
+          scheduleQuickVerify(600);
+          ensureDedupe();
+        }
+        return;
+      }
+      lastPage = currentPage();
       state.requestId++;
       state.inflight = '';
       state.q = '';
       state.suppressed = false;
       state.waitFrom = 0;
       removeCard();
+      resetQuickVerify();
       ensureOverview(false);
+      scheduleQuickVerify(600);
+      ensureDedupe();
     }, 500);
   }
 
@@ -709,7 +1035,12 @@
       state.suppressed = false;
       removeCard();
       state.enabled = !!(res && res.enabled);
+      state.qvEnabled = !!(res && res.qvEnabled);
+      state.dedupeEnabled = !!(res && res.dedupeEnabled);
+      resetQuickVerify();
       if (state.enabled) ensureOverview(true);
+      ensureDedupe();
+      scheduleQuickVerify(300);
     });
   });
 
@@ -721,9 +1052,18 @@
       detectUserLanguage: detectUserLanguage,
       safeUrl: safeUrl,
       safeLink: safeLink,
+      normalizeLangTag: normalizeLangTag,
       langNameOf: langNameOf,
       isVisible: isVisible,
       ensureOverview: ensureOverview,
+      quickVerifyItems: quickVerifyItems,
+      currentPage: currentPage,
+      addSuspectTag: addSuspectTag,
+      ensureQuickVerify: ensureQuickVerify,
+      dedupePlan: function (items) { return DD ? DD.planResults(items) : { hidden: [], groups: [] }; },
+      ensureDedupe: ensureDedupe,
+      resetDedupe: resetDedupe,
+      dedupeState: dedupe,
       state: state
     };
   }

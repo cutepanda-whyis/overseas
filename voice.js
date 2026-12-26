@@ -10,15 +10,14 @@
  * 导入项不随包分发，端点与参数由用户填写，扩展不预置、不推荐任何非公开端点。
  *
  * 密钥不在这里：调用方从 keys.js 的 providerKeys 表取 voice 格，作为 cfg.key 传入。
- * 本文件的 key 字段只用于「端点自带固定凭据」的场景（如导入的流式端点）。
+ * 自定义配置只描述服务（地址、参数），不接收任何凭据字段；导入项里的 key 一律丢弃。
  *
  * 字段：
  *   id / label        标识与显示名
  *   kind              'multipart' | 'azure-ws'
- *   endpoint          完整端点（azure-ws 可含 query，缺少的由 params 追加）
- *   key               端点要求的固定凭据（多数留空，走用户填的 key）
+ *   endpoint          完整端点（azure-ws 可含 query，缺少的由 params 追加）；支持 {{key}} 占位
  *   auth              azure-ws 专用：{ mode:'query', param:'...' } 指明凭据参数名
- *   params            azure-ws 专用：固定 query 参数；值支持 {{conn}} 与 {{rand}}
+ *   params            azure-ws 专用：固定 query 参数；值支持 {{conn}}、{{rand}} 与 {{key}}
  *   language/format   azure-ws 专用：识别语言与结果详略
  *   model             multipart 专用（如 whisper-1）
  *   maxBytes/maxMs    上限
@@ -49,8 +48,8 @@
 
   var BUILTIN = Object.keys(PROVIDERS);
 
-  /* 导入项允许的字段：多一个都不收，避免把任意对象塞进运行时 */
-  var CUSTOM_FIELDS = ['id', 'label', 'kind', 'endpoint', 'key', 'auth',
+  /* 导入项允许的字段：多一个都不收，避免把任意对象塞进运行时；凭据字段（key）不在其中 */
+  var CUSTOM_FIELDS = ['id', 'label', 'kind', 'endpoint', 'auth',
     'params', 'language', 'format', 'model', 'maxBytes', 'maxMs'];
 
   /* ---------- 音频 ---------- */
@@ -92,11 +91,9 @@
   }
 
   /* ---------- 凭据 ---------- */
-  /* 只有两个来源：调用方传入的 cfg.key（来自密钥表的 voice 格）、端点自带的固定 key */
+  /* 唯一来源：调用方传入的 cfg.key（来自密钥表的 voice 格）；配置里的 key 不参与 */
   function resolveKey(id, cfg) {
-    if (cfg && cfg.key) return String(cfg.key);
-    var p = PROVIDERS[id];
-    return (p && p.key) || '';
+    return (cfg && cfg.key) ? String(cfg.key) : '';
   }
 
   function ready(id, cfg) {
@@ -110,7 +107,7 @@
   /* ---------- multipart 传输 ---------- */
   function transcribe(id, cfg, chunks, sampleRate, cb) {
     var p = PROVIDERS[id];
-    if (!p) { cb(new Error('未配置语音识别服务')); return; }
+    if (!p) { cb(new Error('未配置语音供应商')); return; }
     var key = resolveKey(id, cfg);
     if (!key) { cb(new Error('缺少语音 API Key，请在设置里填写')); return; }
 
@@ -129,7 +126,7 @@
     function end(err, text) { if (!settled) { settled = true; cb(err, text); } }
 
     // 不设 Content-Type：FormData 需要浏览器自己生成带 boundary 的头
-    fetch(p.endpoint, {
+    fetch(resolveEndpoint(p.endpoint, key), {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + key },
       body: fd
@@ -146,7 +143,7 @@
         }
         var d;
         try { d = JSON.parse(t); } catch (e) { throw new Error('服务返回格式异常'); }
-        end(null, typeof p.parse === 'function' ? p.parse(d) : '');
+        end(null, typeof p.parse === 'function' ? p.parse(d) : (d && typeof d.text === 'string' ? d.text : ''));
       });
     }).catch(function (e) {
       end(new Error(e && e.message ? e.message : '网络请求失败'));
@@ -160,9 +157,16 @@
     return s;
   }
   function rfc3339() { return new Date().toISOString(); }
-  /* 配置值里的模板变量：{{conn}} 连接 ID、{{rand}} 随机 32 位 */
-  function expand(v, conn) {
-    return String(v).replace(/\{\{conn\}\}/g, conn).replace(/\{\{rand\}\}/g, rand32);
+  /* 配置值里的模板变量：{{conn}} 连接 ID、{{rand}} 随机 32 位、{{key}} 输入框里的 API Key。
+     {{key}} 只写进配置当占位，真实密钥从不进 JSON；地址里的 {{key}} 单独做 URL 编码。 */
+  function expand(v, conn, key) {
+    return String(v)
+      .replace(/\{\{conn\}\}/g, conn)
+      .replace(/\{\{rand\}\}/g, rand32)
+      .replace(/\{\{key\}\}/g, key == null ? '' : String(key));
+  }
+  function resolveEndpoint(ep, key) {
+    return String(ep).replace(/\{\{key\}\}/g, encodeURIComponent(key || ''));
   }
   function headerBlock(path, reqid, ctype) {
     return 'Path: ' + path + '\r\nX-RequestId: ' + reqid + '\r\nX-Timestamp: ' + rfc3339()
@@ -201,14 +205,14 @@
     list.push('format=' + encodeURIComponent(p.format || 'simple'));
     list.push('X-ConnectionId=' + conn);
     if (p.auth && p.auth.mode === 'query' && p.auth.param) {
-      var k = cfgKey || p.key || '';
+      var k = cfgKey || '';
       list.push(encodeURIComponent(p.auth.param) + '=' + encodeURIComponent(k));
     }
     var extra = p.params || {};
     Object.keys(extra).forEach(function (k) {
-      list.push(encodeURIComponent(k) + '=' + encodeURIComponent(expand(extra[k], conn)));
+      list.push(encodeURIComponent(k) + '=' + encodeURIComponent(expand(extra[k], conn, cfgKey)));
     });
-    return p.endpoint + (p.endpoint.indexOf('?') >= 0 ? '&' : '?') + list.join('&');
+    return resolveEndpoint(p.endpoint, cfgKey) + (p.endpoint.indexOf('?') >= 0 ? '&' : '?') + list.join('&');
   }
 
   /**
@@ -298,13 +302,17 @@
       if (raw[k] !== undefined) out[k] = raw[k];
     });
     if (!out.id || !/^[a-z0-9][a-z0-9_-]{1,31}$/i.test(String(out.id))) return null;
-    if (BUILTIN.indexOf(out.id) >= 0) return null;              // 不得覆盖内置项
+    // 不得占用内置项：大小写不敏感（OpenAI / DeepSeek 等变体同样拒绝）
+    if (BUILTIN.indexOf(String(out.id).toLowerCase()) >= 0) return null;
     if (out.kind !== 'multipart' && out.kind !== 'azure-ws') return null;
     // multipart 走 fetch（http / https），azure-ws 走 WebSocket（ws / wss）；本地部署通常不配证书，两种协议都放行
     var ep = String(out.endpoint || '');
     if (out.kind === 'multipart' ? !/^https?:\/\//i.test(ep) : !/^wss?:\/\//i.test(ep)) return null;
-    // 名称只当纯文本用：去掉尖括号 / 引号等标记字符并限长，防导入的 JSON 污染设置页下拉
-    var cleanLabel = String(out.label == null ? '' : out.label).replace(/[<>&"'`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    // 名称只当纯文本用：去掉尖括号 / 引号等标记字符、控制字符与双向控制符并限长，防导入的 JSON 污染设置页下拉
+    var cleanLabel = String(out.label == null ? '' : out.label)
+      .replace(/[<>&"'`]/g, '')
+      .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '')
+      .replace(/\s+/g, ' ').trim().slice(0, 40);
     out.label = cleanLabel || String(out.id);
     if (out.auth && typeof out.auth !== 'object') delete out.auth;
     if (out.params && typeof out.params !== 'object') delete out.params;
@@ -332,12 +340,34 @@
     });
   }
 
+  /* 凭据绑定指纹：决定 Key 会被发往哪里（传输方式 / 端点 / 鉴权位置 / 参数）；
+     仅改 label / model / 上限等不改变去向的字段时指纹不变。 */
+  function bindingOf(p) {
+    if (!p || typeof p !== 'object') return '';
+    var params = p.params && typeof p.params === 'object' ? p.params : {};
+    var packed = Object.keys(params).sort().map(function (k) { return [k, String(params[k])]; });
+    var auth = p.auth && typeof p.auth === 'object' ? [String(p.auth.mode || ''), String(p.auth.param || '')] : null;
+    return JSON.stringify([String(p.kind || ''), String(p.endpoint || ''), auth, packed]);
+  }
+
+  /* 下拉与提示里显示的名称：导入项统一标注「（导入）」，与内置服务区分开 */
+  function displayLabel(id) {
+    var p = PROVIDERS[id];
+    if (!p) return id || '';
+    var label = p.label || id || '';
+    return BUILTIN.indexOf(id) < 0 ? label + '（导入）' : label;
+  }
+
   root.OverseasVoice = {
     providers: PROVIDERS,
     ids: function () { return Object.keys(PROVIDERS); },
     builtinIds: BUILTIN,
+    displayLabel: displayLabel,
+    bindingOf: bindingOf,
     ready: ready,
     resolveKey: resolveKey,
+    expand: expand,
+    resolveEndpoint: resolveEndpoint,
     isStreaming: isStreaming,
     transcribe: transcribe,
     stream: stream,

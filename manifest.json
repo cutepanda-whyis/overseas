@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "default_locale": "zh_CN",
   "name": "__MSG_extName__",
-  "version": "1.9.2",
+  "version": "2.0.0",
   "description": "__MSG_extDescription__",
   "permissions": [
     "bookmarks",
@@ -28,6 +28,7 @@
         "https://global.bing.com/search*"
       ],
       "js": [
+        "dedupe.js",
         "prism-content.js"
       ],
       "css": [
@@ -60,6 +61,8 @@
   },
   "host_permissions": [
     "https://api.bing.com/*",
+    "https://suggestqueries.google.com/*",
+    "https://www.baidu.com/*",
     "https://index-translate.bilibili.com/*",
     "https://sugs.m.sm.cn/*",
     "https://sor.html5.qq.com/*",

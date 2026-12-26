@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>新标签页</title>
-<link rel="icon" type="image/png" sizes="32x32" href="icons/prism-32.png">
+<link rel="icon" type="image/svg+xml" href="prism-mark.svg">
 <link rel="stylesheet" href="ui-tokens.css">
 <style>
   :root {
@@ -413,14 +413,17 @@
   /* 红绿灯式圆形国旗按钮：从 中/英/日/韩 中排除当前源语言后显示三个。
      默认折叠为 0 宽并隐藏；仅当 .lang-tools.is-on 时向右展开。 */
   .lang-picker {
+    position: relative;
     flex: none;
     display: inline-flex;
     align-items: center;
     gap: 5px;
     max-width: 0;
     margin: 0;
-    padding: 0;
-    border-left: 1px solid transparent;
+    /* 上下各 2px：与 .engine-picker 对齐，选项 hover 上移 1px 不被 overflow:hidden 裁掉顶部 */
+    padding: 2px 0;
+    /* 收起时左边框也不占位，展开才画出分隔线（与 .engine-picker 同一规格） */
+    border-left: 0 solid transparent;
     opacity: 0;
     overflow: hidden;
     pointer-events: none;
@@ -430,7 +433,6 @@
     max-width: 130px;
     margin-left: 6px;
     padding-left: 8px;
-    border-left-color: var(--stroke);
     opacity: 1;
     pointer-events: auto;
   }
@@ -487,6 +489,163 @@
     width: auto;
     height: clamp(16px, 2.8vmin, 21px);
   }
+  /* 快速切换搜索引擎：照搬多语言搜索处的设计——左侧 Logo 按钮 + 向右展开的圆形选项条。
+     未选中（未悬停 / 未聚焦 / 未展开）时不画底框，Logo 与没加功能时完全同位同形；
+     悬停、键盘聚焦或展开后才浮现容器底框（基础为 Fluent 样式，三主题在 themes.css 换成胶囊 / 毛玻璃）。
+     底框画在 ::before 上并向四周外扩，出现 / 消失都不推动 Logo。 */
+  .engine-tools {
+    /* 悬停底框：收起时是以 Logo 为圆心的定尺寸正圆 / 圆角方块（不随 Logo 宽高比变形）；
+       展开后改为包住 Logo 与选项条的胶囊。--et-ring 直径，--et-inset-x/y 为展开后的外扩量，
+       --et-radius 为底框圆角；三主题在 themes.css 覆写为 42px 圆、999px 圆角。
+       圆角必须常驻在 ::before 上而不是只在悬停规则里改，否则离开时底色淡出期间会先退回
+       基础 8px 圆角，闪出一个圆角矩形。 */
+    --et-ring: 40px;
+    --et-inset-x: 10px;
+    --et-inset-y: 5px;
+    --et-radius: 8px;
+    position: relative;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    transition: margin-right .24s ease;
+  }
+  .engine-tools::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: var(--et-ring);
+    height: var(--et-ring);
+    transform: translate(-50%, -50%);
+    box-sizing: border-box;
+    z-index: 0;
+    border: 1px solid transparent;
+    border-radius: var(--et-radius);
+    background: transparent;
+    pointer-events: none;
+    transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease;
+  }
+  /* 展开后底框改回按容器外扩：左缘与圆心对齐（宽度等于圆直径），右缘随选项条一起长出去 */
+  .engine-tools.is-open::before {
+    top: calc(-1 * var(--et-inset-y));
+    bottom: calc(-1 * var(--et-inset-y));
+    left: calc(-1 * var(--et-inset-x));
+    right: calc(-1 * var(--et-inset-x));
+    width: auto;
+    height: auto;
+    transform: none;
+  }
+  .engine-tools:not(.is-off):hover::before,
+  .engine-tools:not(.is-off):focus-within::before,
+  .engine-tools.is-open::before {
+    border-color: var(--stroke);
+    background: var(--surface-subtle);
+  }
+  /* 左右 padding 用负 margin 抵消：点击热区扩大，但 Logo 仍落在与原版完全相同的位置 */
+  .engine-switch {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 30px;
+    margin: 0 -8px;
+    padding: 0 8px;
+    appearance: none;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+  }
+  .engine-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .engine-switch:disabled { cursor: default; }
+  /* 功能关闭 / 候选不足：恢复普通标识（不加点击热区，也不会出现底框） */
+  .engine-tools.is-off .engine-switch { margin: 0; padding: 0; }
+  /* 选项条默认 0 宽折叠，点击 Logo 后向右展开（与多语言搜索的 .lang-picker 完全同一套过渡） */
+  .engine-picker {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 0;
+    margin: 0;
+    /* 上下各 2px：选项 hover 上移 1px 时不被 overflow:hidden 裁掉顶部 */
+    padding: 2px 0;
+    /* 收起时连左边框也不占位（width: 0），容器宽度才与 Logo 严格相等，悬停圆不会横向偏心 */
+    border-left: 0 solid transparent;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+    transition: max-width .24s ease, opacity .18s ease, border-color .24s ease, margin-left .24s ease, padding-left .24s ease;
+  }
+  .engine-tools.is-open .engine-picker {
+    max-width: 128px;
+    margin-left: 6px;
+    padding-left: 8px;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  /* 开关与选项之间的分隔线：上下各内缩 1px，比选项条略短一点（26px）；两种工具栏同规格 */
+  .lang-picker::before,
+  .engine-picker::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 1px;
+    bottom: 1px;
+    width: 1px;
+    background: var(--stroke);
+    opacity: 0;
+    transition: opacity .24s ease;
+    pointer-events: none;
+  }
+  .lang-tools.is-on .lang-picker::before,
+  .engine-tools.is-open .engine-picker::before { opacity: 1; }
+  /* 展开后底框右扩会吃掉与输入框的 gap，用等量 margin-right 把文字让回去，避免「在」字顶住边框 */
+  .engine-tools.is-open { margin-right: 10px; }
+  .engine-opt {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    appearance: none;
+    border: 1px solid var(--stroke-strong);
+    border-radius: 50%;
+    background: var(--surface);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .08);
+    cursor: pointer;
+    transition: border-color .14s ease, box-shadow .14s ease, transform .14s ease, opacity .14s ease;
+  }
+  /* 覆盖 .search img 的尺寸：Logo 缩到圆形中央 */
+  .engine-picker .engine-opt img {
+    display: block;
+    width: auto;
+    max-width: 16px;
+    height: 14px;
+    object-fit: contain;
+  }
+  .engine-opt:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .engine-opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* 红绿灯：只让当前引擎那盏亮起，其余保持暗淡 */
+  .engine-opt:not([aria-checked="true"]) { opacity: .58; }
+  .engine-opt[aria-checked="true"] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft), 0 0 10px var(--accent-soft-2);
+  }
+  /* 当前引擎不在常用列表里时没有可高亮的项，三个选项都按正常亮度显示 */
+  .engine-tools.no-current .engine-opt { opacity: 1; }
   .search input {
     flex: 1 1 auto;
     min-width: 0;
@@ -1272,6 +1431,8 @@
     .lang-switch { gap: 4px; padding: 0 6px; }
     .lang-picker { gap: 4px; }
     .lang-opt { width: 22px; height: 22px; }
+    .engine-picker { gap: 4px; }
+    .engine-opt { width: 22px; height: 22px; }
   }
 
   @media (max-height: 620px) {
@@ -1285,6 +1446,9 @@
   @media (prefers-color-scheme: dark) {
     #search-logo.is-dark-mark,
     .sug li.tag img.is-dark-mark { filter: brightness(2) saturate(1.15); }
+    /* 24px 圆形选项里的暗色品牌标（如 AI抖音）比搜索框里更小，需要再提亮一档、少压一点透明度 */
+    .engine-opt img.is-dark-mark { filter: brightness(2.9) saturate(1.2); }
+    .engine-opt:not([aria-checked="true"]) { opacity: .7; }
   }
 </style>
 <link rel="stylesheet" href="themes.css">
@@ -1332,7 +1496,13 @@
     </div>
 
     <form class="search" id="form" role="search" autocomplete="off">
-      <img id="search-logo" src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQ0IiBoZWlnaHQ9IjM1OCIgdmlld0JveD0iMCAwIDI0NCAzNTgiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxwYXRoIGQ9Ik0yNDMuMzggMjI5LjI5OUMyNDMuMzggMjMyLjg0NCAyNDMuMTg3IDIzNi4zNjggMjQyLjgwMiAyMzkuODQxQzI0MC41MSAyNjEuMDI1IDIzMS4zNDIgMjgwLjE4MSAyMTcuNTQxIDI5NC45OTdDMjE5LjI4IDI5My4wNjUgMjIwLjg0NyAyOTAuOTkxIDIyMi4yMjEgMjg4Ljc3QzIyMy4yOCAyODcuMDgyIDIyNC4yMjQgMjg1LjMyMyAyMjUuMDIgMjgzLjQ4N0MyMjUuMzA5IDI4Mi44ODQgMjI1LjU3MiAyODIuMjU1IDIyNS43OSAyODEuNjMxQzIyNi4wNTQgMjgxLjAyOCAyMjYuMjcyIDI4MC4zOTkgMjI2LjQ2NSAyNzkuNzc1QzIyNi42ODMgMjc5LjE5NyAyMjYuODc1IDI3OC41OTQgMjI3LjA0MyAyNzcuOTkxQzIyNy4yMSAyNzcuMzYyIDIyNy4zODIgMjc2LjczOCAyMjcuNTI0IDI3Ni4xMUMyMjcuNTUgMjc2LjAzOSAyMjcuNTc1IDI3NS45NjMgMjI3LjU5NSAyNzUuODkyQzIyNy43NDIgMjc1LjI2MyAyMjcuODU5IDI3NC42MzkgMjI3Ljk4MSAyNzQuMDFDMjI4LjEwMiAyNzMuMzYxIDIyOC4yMjQgMjcyLjcwNyAyMjguMzIgMjcyLjA1OEMyMjguMzIgMjcyLjAzMyAyMjguMzIgMjcyLjAzMyAyMjguMzIgMjcyLjAxM0MyMjguNDE3IDI3MS40MDkgMjI4LjQ4OCAyNzAuODA2IDIyOC41MzggMjcwLjE3N0MyMjguNjg2IDI2OC43NTIgMjI4Ljc1NyAyNjcuMzMzIDIyOC43NTcgMjY1Ljg4M0MyMjguNzU3IDI1Ny43MjkgMjI2LjUxIDI1MC4wNzggMjIyLjU4MSAyNDMuNTY4QzIyMS42ODggMjQyLjA0NiAyMjAuNyAyNDAuNjAxIDIxOS42MTUgMjM5LjIyN0MyMTguMzM3IDIzNy41ODQgMjE2Ljk2MyAyMzYuMDQzIDIxNS40NjcgMjM0LjYxOEMyMTEuNzUgMjMxLjAyMyAyMDcuNDEgMjI4LjA3NyAyMDIuNjA4IDIyNi4wMDRDMjAwLjUzNSAyMjUuMDg2IDE5OC4zNjQgMjI0LjM0MSAxOTYuMTQ0IDIyMy43ODNDMTk2LjExOCAyMjMuNzgzIDE5Ni4wNzMgMjIzLjc1NyAxOTYuMDQ3IDIyMy43NTdMMTk1LjI3NyAyMjMuNDk0TDE4NC4wMzUgMjE5LjYzNVYyMTkuNjFMMTU0LjYyNyAyMDkuNDk5QzE1NC41MzEgMjA5LjQ3NCAxNTQuNDA5IDIwOS40NzQgMTU0LjMzOCAyMDkuNDU0TDE1Mi41MDIgMjA4Ljc3OUMxNDYuNTkgMjA2LjQ2MiAxNDEuNjkyIDIwMi4xMjIgMTM4LjYzIDE5Ni41OTVMMTI3Ljg5NiAxNjkuMjFMMTE1LjU5IDEzNy44NDRMMTEzLjIyNyAxMzEuNzlMMTEyLjYyNCAxMzAuNTU4QzExMS45NDkgMTI4LjkxNSAxMTEuNTg0IDEyNy4xMyAxMTEuNTg0IDEyNS4yNzVDMTExLjU4NCAxMjQuNzkzIDExMS41ODQgMTI0LjMxMSAxMTEuNjM1IDEyMy44NzVDMTEyLjMzNSAxMTYuOTc0IDExOC4xOTYgMTExLjU2OSAxMjUuMjg5IDExMS41NjlDMTI3LjE3MSAxMTEuNTY5IDEyOC45ODEgMTExLjk1NSAxMzAuNjI0IDExMi42NTRMMTg1LjQyNSAxNDAuNzU1TDE5Ni4yMzUgMTQ2LjI4MUMyMDEuOTU0IDE0OS42ODQgMjA3LjI4MyAxNTMuNjg5IDIxMi4xNTYgMTU4LjIwMkMyMjkuODE2IDE3NC40MTcgMjQxLjM5NyAxOTcuMTQzIDI0My4xMzYgMjIyLjU1MUMyNDMuMjgzIDIyNC43OTIgMjQzLjM4IDIyNy4wMzMgMjQzLjM4IDIyOS4yOTlaIiBmaWxsPSJ1cmwoI3BhaW50MF9saW5lYXJfMTY0N18xNjA2KSIvPgo8cGF0aCBkPSJNMjI4LjczNiAyNjUuODc4QzIyOC43MzYgMjY4LjY3NyAyMjguNDczIDI3MS4zNzkgMjI3Ljk4NiAyNzQuMDExQzIyNy44MzkgMjc0LjcxMSAyMjcuNjk3IDI3NS40MSAyMjcuNTI5IDI3Ni4xMUMyMjcuMjE1IDI3Ny4zNjMgMjI2Ljg4IDI3OC41NjkgMjI2LjQ3IDI3OS43NzZDMjI2LjI1MiAyODAuNDA1IDIyNi4wMzQgMjgxLjAyOCAyMjUuNzk1IDI4MS42MzJDMjI1LjU1MiAyODIuMjYxIDIyNS4yODggMjgyLjg2NCAyMjUuMDI1IDI4My40ODhDMjI0LjIyOSAyODUuMzIzIDIyMy4yODUgMjg3LjA4MyAyMjIuMjI2IDI4OC43NzFDMjIwLjg1MiAyOTAuOTkyIDIxOS4yOCAyOTMuMDY2IDIxNy41NDYgMjk0Ljk5N0MyMDkuNTYgMzAzLjgzIDE4Mi40MzggMzE5LjU3OSAxNzIuNDQ0IDMyNS45NzhMMTUwLjI1NiAzMzkuNTM2QzEzNCAzNDkuNTU1IDExOC42MjcgMzU2LjY0NCA5OS4yNTI4IDM1Ny4xMjVDOTguMzM1MSAzNTcuMTUxIDk3LjQ0MjcgMzU3LjE3NiA5Ni41NTAzIDM1Ny4xNzZDOTUuMjk3OSAzNTcuMTc2IDk0LjA2NTggMzU3LjE1MSA5Mi44MzM2IDM1Ny4xMDVDNjAuMDIyOSAzNTUuODUzIDMxLjQwNTUgMzM4LjIzOCAxNC45MDYzIDMxMi4yMDZDNy4zNTY0NiAzMDAuMzExIDIuMzYyMSAyODYuNjU3IDAuNjczNjQ1IDI3MS45ODhDNC4yMTc4NyAyOTIuMDM2IDIxLjY5MDUgMzA3LjIzNyA0Mi43NTMxIDMwNy4yMzdDNTAuMTM1NiAzMDcuMjM3IDU3LjA2MTggMzA1LjM4MiA2My4xMTU5IDMwMi4wOTZDNjMuMTYxNSAzMDIuMDcxIDYzLjIxMjIgMzAyLjA0NSA2My4yNjI5IDMwMi4wMjVMNjUuNDMzMSAzMDAuNzIyTDc0LjI2NTggMjk1LjUxTDg1LjUwNjkgMjg4Ljg1MlYyODguNTM4TDg2Ljk1NyAyODcuNjcxTDE4Ny41NDQgMjI4LjA3OEwxOTUuMjg3IDIyMy40OTRMMTk2LjA1NyAyMjMuNzU4QzE5Ni4wODMgMjIzLjc1OCAxOTYuMTI4IDIyMy43ODMgMTk2LjE1NCAyMjMuNzgzQzE5OC4zNzQgMjI0LjMzNiAyMDAuNTQ1IDIyNS4wODYgMjAyLjYxOCAyMjYuMDA0QzIwNy40MiAyMjguMDc4IDIxMS43NiAyMzEuMDI0IDIxNS40NzcgMjM0LjYxOUMyMTYuOTczIDIzNi4wNDQgMjE4LjM0NyAyMzcuNTg1IDIxOS42MjUgMjM5LjIyOEMyMjAuNzEgMjQwLjYwMiAyMjEuNjk4IDI0Mi4wNTIgMjIyLjU5MSAyNDMuNTY4QzIyNi40OSAyNTAuMDczIDIyOC43MzYgMjU3LjcyNSAyMjguNzM2IDI2NS44NzhaIiBmaWxsPSJ1cmwoI3BhaW50MV9saW5lYXJfMTY0N18xNjA2KSIvPgo8cGF0aCBkPSJNODUuNTMyOSA2Ny4wMDA2TDg1LjQ5NzUgMjg4Ljg0Mkw3NC4yNTYzIDI5NS41MDRMNjUuNDE4NiAzMDAuNzEyTDYzLjI0MzQgMzAyLjAzQzYzLjIwNzkgMzAyLjAzIDYzLjE0MiAzMDIuMDY1IDYzLjExMTUgMzAyLjA5NkM1Ny4wNDczIDMwNS4zNjEgNTAuMTIxMSAzMDcuMjQyIDQyLjczMzUgMzA3LjI0MkMyMS42NjU5IDMwNy4yNDIgNC4yMjM2NiAyOTIuMDQxIDAuNjU5MTU1IDI3MS45OTNDMC40OTE4MzEgMjcxLjA3IDAuMzY1MDcgMjcwLjExMiAwLjI2MzY2MiAyNjkuMTg5QzAuMTMxODMxIDI2Ny40MzkgMC4wMzU0OTMgMjY1LjcyNiAwIDI2My45NzZWMTQuMzA4N0MwIDYuNDI5MyA2LjM5ODg3IDAgMTQuMzA4NyAwQzE3LjI3NDkgMCAyMC4wNDM0IDAuOTIyODE3IDIyLjMyIDIuNDM4ODdMNjYuMDcyNyAzMS4wMjU5QzY2LjMwNTkgMzEuMjIzNyA2Ni41NjQ1IDMxLjM5MSA2Ni44MzMyIDMxLjU1MzJDNzguMTQ1MyAzOS4yNzA0IDg1LjUzMjkgNTIuMjYwOCA4NS41MzI5IDY3LjAwMDZaIiBmaWxsPSJ1cmwoI3BhaW50Ml9saW5lYXJfMTY0N18xNjA2KSIvPgo8cGF0aCBvcGFjaXR5PSIwLjE1IiBkPSJNMjI4LjczNiAyNjUuODc4QzIyOC43MzYgMjY4LjY3NyAyMjguNDczIDI3MS4zNzkgMjI3Ljk4NiAyNzQuMDExQzIyNy44MzkgMjc0LjcxMSAyMjcuNjk3IDI3NS40MSAyMjcuNTI5IDI3Ni4xMUMyMjcuMjE1IDI3Ny4zNjMgMjI2Ljg4IDI3OC41NjkgMjI2LjQ3IDI3OS43NzZDMjI2LjI1MiAyODAuNDA1IDIyNi4wMzQgMjgxLjAyOCAyMjUuNzk1IDI4MS42MzJDMjI1LjU1MiAyODIuMjYxIDIyNS4yODggMjgyLjg2NCAyMjUuMDI1IDI4My40ODhDMjI0LjIyOSAyODUuMzIzIDIyMy4yODUgMjg3LjA4MyAyMjIuMjI2IDI4OC43NzFDMjIwLjg1MiAyOTAuOTkyIDIxOS4yODUgMjkzLjA2NiAyMTcuNTQ2IDI5NC45OTdDMjA5LjU2IDMwMy44MyAxODIuNDM4IDMxOS41NzkgMTcyLjQ0NCAzMjUuOTc4TDE1MC4yNTYgMzM5LjUzNkMxMzQgMzQ5LjU1NSAxMTguNjI3IDM1Ni42NDQgOTkuMjUyOCAzNTcuMTI1Qzk4LjMzNTEgMzU3LjE1MSA5Ny40NDI3IDM1Ny4xNzYgOTYuNTUwMyAzNTcuMTc2Qzk1LjI5NzkgMzU3LjE3NiA5NC4wNjU4IDM1Ny4xNTEgOTIuODMzNiAzNTcuMTA1QzYwLjAyMjkgMzU1Ljg1MyAzMS40MDU1IDMzOC4yMzggMTQuOTA2MyAzMTIuMjA2QzcuMzU2NDYgMzAwLjMxMSAyLjM2MjEgMjg2LjY1NyAwLjY3MzY0NSAyNzEuOTg4QzQuMjE3ODcgMjkyLjAzNiAyMS42OTA1IDMwNy4yMzcgNDIuNzUzMSAzMDcuMjM3QzUwLjEzNTYgMzA3LjIzNyA1Ny4wNjE4IDMwNS4zODIgNjMuMTE1OSAzMDIuMDk2QzYzLjE2MTUgMzAyLjA3MSA2My4yMTIyIDMwMi4wNDUgNjMuMjYyOSAzMDIuMDI1TDY1LjQzMzEgMzAwLjcyMkw3NC4yNjU4IDI5NS41MUw4NS41MDY5IDI4OC44NTJWMjg4LjUzOEw4Ni45NTcgMjg3LjY3MUwxODcuNTQ0IDIyOC4wNzhMMTk1LjI4NyAyMjMuNDk0TDE5Ni4wNTcgMjIzLjc1OEMxOTYuMDgzIDIyMy43NTggMTk2LjEyOCAyMjMuNzgzIDE5Ni4xNTQgMjIzLjc4M0MxOTguMzc0IDIyNC4zMzYgMjAwLjU0NSAyMjUuMDg2IDIwMi42MTggMjI2LjAwNEMyMDcuNDIgMjI4LjA3OCAyMTEuNzYgMjMxLjAyNCAyMTUuNDc3IDIzNC42MTlDMjE2Ljk3MyAyMzYuMDQ0IDIxOC4zNDcgMjM3LjU4NSAyMTkuNjI1IDIzOS4yMjhDMjIwLjcxIDI0MC42MDIgMjIxLjY5OCAyNDIuMDUyIDIyMi41OTEgMjQzLjU2OEMyMjYuNDkgMjUwLjA3MyAyMjguNzM2IDI1Ny43MjUgMjI4LjczNiAyNjUuODc4WiIgZmlsbD0idXJsKCNwYWludDNfbGluZWFyXzE2NDdfMTYwNikiLz4KPHBhdGggb3BhY2l0eT0iMC4xIiBkPSJNODUuNTMyOSA2Ny4wMDA2TDg1LjQ5NzUgMjg4Ljg0Mkw3NC4yNTYzIDI5NS41MDRMNjUuNDE4NiAzMDAuNzEyTDYzLjI0MzQgMzAyLjAzQzYzLjIwNzkgMzAyLjAzIDYzLjE0MiAzMDIuMDY1IDYzLjExMTUgMzAyLjA5NkM1Ny4wNDczIDMwNS4zNjEgNTAuMTIxMSAzMDcuMjQyIDQyLjczMzUgMzA3LjI0MkMyMS42NjU5IDMwNy4yNDIgNC4yMjM2NiAyOTIuMDQxIDAuNjU5MTU1IDI3MS45OTNDMC40OTE4MzEgMjcxLjA3IDAuMzY1MDcgMjcwLjExMiAwLjI2MzY2MiAyNjkuMTg5QzAuMTMxODMxIDI2Ny40MzkgMC4wMzU0OTMgMjY1LjcyNiAwIDI2My45NzZWMTQuMzA4N0MwIDYuNDI5MyA2LjM5ODg3IDAgMTQuMzA4NyAwQzE3LjI3NDkgMCAyMC4wNDM0IDAuOTIyODE3IDIyLjMyIDIuNDM4ODdMNjYuMDcyNyAzMS4wMjU5QzY2LjMwNTkgMzEuMjIzNyA2Ni41NjQ1IDMxLjM5MSA2Ni44MzMyIDMxLjU1MzJDNzguMTQ1MyAzOS4yNzA0IDg1LjUzMjkgNTIuMjYwOCA4NS41MzI5IDY3LjAwMDZaIiBmaWxsPSJ1cmwoI3BhaW50NF9saW5lYXJfMTY0N18xNjA2KSIvPgo8ZGVmcz4KPGxpbmVhckdyYWRpZW50IGlkPSJwYWludDBfbGluZWFyXzE2NDdfMTYwNiIgeDE9IjkyLjUwMTYiIHkxPSIxNTQuNTk5IiB4Mj0iMjQ5LjIxMiIgeTI9IjI0NS4wNzYiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KPHN0b3Agc3RvcC1jb2xvcj0iIzM3QkRGRiIvPgo8c3RvcCBvZmZzZXQ9IjAuMTgzMiIgc3RvcC1jb2xvcj0iIzMzQkZGRCIvPgo8c3RvcCBvZmZzZXQ9IjAuMzU3NiIgc3RvcC1jb2xvcj0iIzI4QzVGNSIvPgo8c3RvcCBvZmZzZXQ9IjAuNTI4IiBzdG9wLWNvbG9yPSIjMTVEMEU5Ii8+CjxzdG9wIG9mZnNldD0iMC41NDY4IiBzdG9wLWNvbG9yPSIjMTJEMUU3Ii8+CjxzdG9wIG9mZnNldD0iMC41OTAzIiBzdG9wLWNvbG9yPSIjMUNEMkU1Ii8+CjxzdG9wIG9mZnNldD0iMC43Njc5IiBzdG9wLWNvbG9yPSIjNDJEOERDIi8+CjxzdG9wIG9mZnNldD0iMC45MTA3IiBzdG9wLWNvbG9yPSIjNTlEQkQ2Ii8+CjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzYyRENENCIvPgo8L2xpbmVhckdyYWRpZW50Pgo8bGluZWFyR3JhZGllbnQgaWQ9InBhaW50MV9saW5lYXJfMTY0N18xNjA2IiB4MT0iMC42NjM1MDQiIHkxPSIyOTAuMzMxIiB4Mj0iMjI4LjczNSIgeTI9IjI5MC4zMzEiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KPHN0b3Agc3RvcC1jb2xvcj0iIzM5RDJGRiIvPgo8c3RvcCBvZmZzZXQ9IjAuMTUwMSIgc3RvcC1jb2xvcj0iIzM4Q0VGRSIvPgo8c3RvcCBvZmZzZXQ9IjAuMjkzMSIgc3RvcC1jb2xvcj0iIzM1QzNGQSIvPgo8c3RvcCBvZmZzZXQ9IjAuNDMyNyIgc3RvcC1jb2xvcj0iIzJGQjBGMyIvPgo8c3RvcCBvZmZzZXQ9IjAuNTQ2OCIgc3RvcC1jb2xvcj0iIzI5OUFFQiIvPgo8c3RvcCBvZmZzZXQ9IjAuNTgyNyIgc3RvcC1jb2xvcj0iIzI2OTJFQyIvPgo8c3RvcCBvZmZzZXQ9IjAuNzYzNSIgc3RvcC1jb2xvcj0iIzFBNkNGMSIvPgo8c3RvcCBvZmZzZXQ9IjAuOTA5IiBzdG9wLWNvbG9yPSIjMTM1NUY0Ii8+CjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzEwNENGNSIvPgo8L2xpbmVhckdyYWRpZW50Pgo8bGluZWFyR3JhZGllbnQgaWQ9InBhaW50Ml9saW5lYXJfMTY0N18xNjA2IiB4MT0iNDIuNzY2IiB5MT0iMzEwLjM3OCIgeDI9IjQyLjc2NiIgeTI9IjUuNDEwNjQiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KPHN0b3Agc3RvcC1jb2xvcj0iIzFCNDhFRiIvPgo8c3RvcCBvZmZzZXQ9IjAuMTIyMSIgc3RvcC1jb2xvcj0iIzFDNTFGMCIvPgo8c3RvcCBvZmZzZXQ9IjAuMzIxMiIgc3RvcC1jb2xvcj0iIzFFNjlGNSIvPgo8c3RvcCBvZmZzZXQ9IjAuNTY3NiIgc3RvcC1jb2xvcj0iIzIxOTBGQiIvPgo8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMyNkI4RjQiLz4KPC9saW5lYXJHcmFkaWVudD4KPGxpbmVhckdyYWRpZW50IGlkPSJwYWludDNfbGluZWFyXzE2NDdfMTYwNiIgeDE9IjQ1Ljk5NjYiIHkxPSIzNDYuNjE4IiB4Mj0iMTg2Ljc0MyIgeTI9IjIwNS44NzIiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KPHN0b3Agc3RvcC1jb2xvcj0id2hpdGUiLz4KPHN0b3Agb2Zmc2V0PSIwLjM3MjYiIHN0b3AtY29sb3I9IiNGREZERkQiLz4KPHN0b3Agb2Zmc2V0PSIwLjUwNjkiIHN0b3AtY29sb3I9IiNGNkY2RjYiLz4KPHN0b3Agb2Zmc2V0PSIwLjYwMjYiIHN0b3AtY29sb3I9IiNFQkVCRUIiLz4KPHN0b3Agb2Zmc2V0PSIwLjY4IiBzdG9wLWNvbG9yPSIjREFEQURBIi8+CjxzdG9wIG9mZnNldD0iMC43NDYzIiBzdG9wLWNvbG9yPSIjQzRDNEM0Ii8+CjxzdG9wIG9mZnNldD0iMC44MDUiIHN0b3AtY29sb3I9IiNBOEE4QTgiLz4KPHN0b3Agb2Zmc2V0PSIwLjg1ODEiIHN0b3AtY29sb3I9IiM4ODg4ODgiLz4KPHN0b3Agb2Zmc2V0PSIwLjkwNjkiIHN0b3AtY29sb3I9IiM2MjYyNjIiLz4KPHN0b3Agb2Zmc2V0PSIwLjk1MjMiIHN0b3AtY29sb3I9IiMzNzM3MzciLz4KPHN0b3Agb2Zmc2V0PSIwLjk5MjYiIHN0b3AtY29sb3I9IiMwOTA5MDkiLz4KPHN0b3Agb2Zmc2V0PSIxIi8+CjwvbGluZWFyR3JhZGllbnQ+CjxsaW5lYXJHcmFkaWVudCBpZD0icGFpbnQ0X2xpbmVhcl8xNjQ3XzE2MDYiIHgxPSI0Mi43NjYiIHkxPSIwIiB4Mj0iNDIuNzY2IiB5Mj0iMzA3LjIzOSIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgo8c3RvcCBzdG9wLWNvbG9yPSJ3aGl0ZSIvPgo8c3RvcCBvZmZzZXQ9IjAuMzcyNiIgc3RvcC1jb2xvcj0iI0ZERkRGRCIvPgo8c3RvcCBvZmZzZXQ9IjAuNTA2OSIgc3RvcC1jb2xvcj0iI0Y2RjZGNiIvPgo8c3RvcCBvZmZzZXQ9IjAuNjAyNiIgc3RvcC1jb2xvcj0iI0VCRUJFQiIvPgo8c3RvcCBvZmZzZXQ9IjAuNjgiIHN0b3AtY29sb3I9IiNEQURBREEiLz4KPHN0b3Agb2Zmc2V0PSIwLjc0NjMiIHN0b3AtY29sb3I9IiNDNEM0QzQiLz4KPHN0b3Agb2Zmc2V0PSIwLjgwNSIgc3RvcC1jb2xvcj0iI0E4QThBOCIvPgo8c3RvcCBvZmZzZXQ9IjAuODU4MSIgc3RvcC1jb2xvcj0iIzg4ODg4OCIvPgo8c3RvcCBvZmZzZXQ9IjAuOTA2OSIgc3RvcC1jb2xvcj0iIzYyNjI2MiIvPgo8c3RvcCBvZmZzZXQ9IjAuOTUyMyIgc3RvcC1jb2xvcj0iIzM3MzczNyIvPgo8c3RvcCBvZmZzZXQ9IjAuOTkyNiIgc3RvcC1jb2xvcj0iIzA5MDkwOSIvPgo8c3RvcCBvZmZzZXQ9IjEiLz4KPC9saW5lYXJHcmFkaWVudD4KPC9kZWZzPgo8L3N2Zz4K" alt="">
+      <div class="engine-tools is-off" id="engineTools">
+        <button class="engine-switch" id="engineBtn" type="button" aria-haspopup="true" aria-expanded="false"
+                aria-label="切换搜索引擎" title="切换搜索引擎" disabled>
+          <img id="search-logo" src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQ0IiBoZWlnaHQ9IjM1OCIgdmlld0JveD0iMCAwIDI0NCAzNTgiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxwYXRoIGQ9Ik0yNDMuMzggMjI5LjI5OUMyNDMuMzggMjMyLjg0NCAyNDMuMTg3IDIzNi4zNjggMjQyLjgwMiAyMzkuODQxQzI0MC41MSAyNjEuMDI1IDIzMS4zNDIgMjgwLjE4MSAyMTcuNTQxIDI5NC45OTdDMjE5LjI4IDI5My4wNjUgMjIwLjg0NyAyOTAuOTkxIDIyMi4yMjEgMjg4Ljc3QzIyMy4yOCAyODcuMDgyIDIyNC4yMjQgMjg1LjMyMyAyMjUuMDIgMjgzLjQ4N0MyMjUuMzA5IDI4Mi44ODQgMjI1LjU3MiAyODIuMjU1IDIyNS43OSAyODEuNjMxQzIyNi4wNTQgMjgxLjAyOCAyMjYuMjcyIDI4MC4zOTkgMjI2LjQ2NSAyNzkuNzc1QzIyNi42ODMgMjc5LjE5NyAyMjYuODc1IDI3OC41OTQgMjI3LjA0MyAyNzcuOTkxQzIyNy4yMSAyNzcuMzYyIDIyNy4zODIgMjc2LjczOCAyMjcuNTI0IDI3Ni4xMUMyMjcuNTUgMjc2LjAzOSAyMjcuNTc1IDI3NS45NjMgMjI3LjU5NSAyNzUuODkyQzIyNy43NDIgMjc1LjI2MyAyMjcuODU5IDI3NC42MzkgMjI3Ljk4MSAyNzQuMDFDMjI4LjEwMiAyNzMuMzYxIDIyOC4yMjQgMjcyLjcwNyAyMjguMzIgMjcyLjA1OEMyMjguMzIgMjcyLjAzMyAyMjguMzIgMjcyLjAzMyAyMjguMzIgMjcyLjAxM0MyMjguNDE3IDI3MS40MDkgMjI4LjQ4OCAyNzAuODA2IDIyOC41MzggMjcwLjE3N0MyMjguNjg2IDI2OC43NTIgMjI4Ljc1NyAyNjcuMzMzIDIyOC43NTcgMjY1Ljg4M0MyMjguNzU3IDI1Ny43MjkgMjI2LjUxIDI1MC4wNzggMjIyLjU4MSAyNDMuNTY4QzIyMS42ODggMjQyLjA0NiAyMjAuNyAyNDAuNjAxIDIxOS42MTUgMjM5LjIyN0MyMTguMzM3IDIzNy41ODQgMjE2Ljk2MyAyMzYuMDQzIDIxNS40NjcgMjM0LjYxOEMyMTEuNzUgMjMxLjAyMyAyMDcuNDEgMjI4LjA3NyAyMDIuNjA4IDIyNi4wMDRDMjAwLjUzNSAyMjUuMDg2IDE5OC4zNjQgMjI0LjM0MSAxOTYuMTQ0IDIyMy43ODNDMTk2LjExOCAyMjMuNzgzIDE5Ni4wNzMgMjIzLjc1NyAxOTYuMDQ3IDIyMy43NTdMMTk1LjI3NyAyMjMuNDk0TDE4NC4wMzUgMjE5LjYzNVYyMTkuNjFMMTU0LjYyNyAyMDkuNDk5QzE1NC41MzEgMjA5LjQ3NCAxNTQuNDA5IDIwOS40NzQgMTU0LjMzOCAyMDkuNDU0TDE1Mi41MDIgMjA4Ljc3OUMxNDYuNTkgMjA2LjQ2MiAxNDEuNjkyIDIwMi4xMjIgMTM4LjYzIDE5Ni41OTVMMTI3Ljg5NiAxNjkuMjFMMTE1LjU5IDEzNy44NDRMMTEzLjIyNyAxMzEuNzlMMTEyLjYyNCAxMzAuNTU4QzExMS45NDkgMTI4LjkxNSAxMTEuNTg0IDEyNy4xMyAxMTEuNTg0IDEyNS4yNzVDMTExLjU4NCAxMjQuNzkzIDExMS41ODQgMTI0LjMxMSAxMTEuNjM1IDEyMy44NzVDMTEyLjMzNSAxMTYuOTc0IDExOC4xOTYgMTExLjU2OSAxMjUuMjg5IDExMS41NjlDMTI3LjE3MSAxMTEuNTY5IDEyOC45ODEgMTExLjk1NSAxMzAuNjI0IDExMi42NTRMMTg1LjQyNSAxNDAuNzU1TDE5Ni4yMzUgMTQ2LjI4MUMyMDEuOTU0IDE0OS42ODQgMjA3LjI4MyAxNTMuNjg5IDIxMi4xNTYgMTU4LjIwMkMyMjkuODE2IDE3NC40MTcgMjQxLjM5NyAxOTcuMTQzIDI0My4xMzYgMjIyLjU1MUMyNDMuMjgzIDIyNC43OTIgMjQzLjM4IDIyNy4wMzMgMjQzLjM4IDIyOS4yOTlaIiBmaWxsPSJ1cmwoI3BhaW50MF9saW5lYXJfMTY0N18xNjA2KSIvPgo8cGF0aCBkPSJNMjI4LjczNiAyNjUuODc4QzIyOC43MzYgMjY4LjY3NyAyMjguNDczIDI3MS4zNzkgMjI3Ljk4NiAyNzQuMDExQzIyNy44MzkgMjc0LjcxMSAyMjcuNjk3IDI3NS40MSAyMjcuNTI5IDI3Ni4xMUMyMjcuMjE1IDI3Ny4zNjMgMjI2Ljg4IDI3OC41NjkgMjI2LjQ3IDI3OS43NzZDMjI2LjI1MiAyODAuNDA1IDIyNi4wMzQgMjgxLjAyOCAyMjUuNzk1IDI4MS42MzJDMjI1LjU1MiAyODIuMjYxIDIyNS4yODggMjgyLjg2NCAyMjUuMDI1IDI4My40ODhDMjI0LjIyOSAyODUuMzIzIDIyMy4yODUgMjg3LjA4MyAyMjIuMjI2IDI4OC43NzFDMjIwLjg1MiAyOTAuOTkyIDIxOS4yOCAyOTMuMDY2IDIxNy41NDYgMjk0Ljk5N0MyMDkuNTYgMzAzLjgzIDE4Mi40MzggMzE5LjU3OSAxNzIuNDQ0IDMyNS45NzhMMTUwLjI1NiAzMzkuNTM2QzEzNCAzNDkuNTU1IDExOC42MjcgMzU2LjY0NCA5OS4yNTI4IDM1Ny4xMjVDOTguMzM1MSAzNTcuMTUxIDk3LjQ0MjcgMzU3LjE3NiA5Ni41NTAzIDM1Ny4xNzZDOTUuMjk3OSAzNTcuMTc2IDk0LjA2NTggMzU3LjE1MSA5Mi44MzM2IDM1Ny4xMDVDNjAuMDIyOSAzNTUuODUzIDMxLjQwNTUgMzM4LjIzOCAxNC45MDYzIDMxMi4yMDZDNy4zNTY0NiAzMDAuMzExIDIuMzYyMSAyODYuNjU3IDAuNjczNjQ1IDI3MS45ODhDNC4yMTc4NyAyOTIuMDM2IDIxLjY5MDUgMzA3LjIzNyA0Mi43NTMxIDMwNy4yMzdDNTAuMTM1NiAzMDcuMjM3IDU3LjA2MTggMzA1LjM4MiA2My4xMTU5IDMwMi4wOTZDNjMuMTYxNSAzMDIuMDcxIDYzLjIxMjIgMzAyLjA0NSA2My4yNjI5IDMwMi4wMjVMNjUuNDMzMSAzMDAuNzIyTDc0LjI2NTggMjk1LjUxTDg1LjUwNjkgMjg4Ljg1MlYyODguNTM4TDg2Ljk1NyAyODcuNjcxTDE4Ny41NDQgMjI4LjA3OEwxOTUuMjg3IDIyMy40OTRMMTk2LjA1NyAyMjMuNzU4QzE5Ni4wODMgMjIzLjc1OCAxOTYuMTI4IDIyMy43ODMgMTk2LjE1NCAyMjMuNzgzQzE5OC4zNzQgMjI0LjMzNiAyMDAuNTQ1IDIyNS4wODYgMjAyLjYxOCAyMjYuMDA0QzIwNy40MiAyMjguMDc4IDIxMS43NiAyMzEuMDI0IDIxNS40NzcgMjM0LjYxOUMyMTYuOTczIDIzNi4wNDQgMjE4LjM0NyAyMzcuNTg1IDIxOS42MjUgMjM5LjIyOEMyMjAuNzEgMjQwLjYwMiAyMjEuNjk4IDI0Mi4wNTIgMjIyLjU5MSAyNDMuNTY4QzIyNi40OSAyNTAuMDczIDIyOC43MzYgMjU3LjcyNSAyMjguNzM2IDI2NS44NzhaIiBmaWxsPSJ1cmwoI3BhaW50MV9saW5lYXJfMTY0N18xNjA2KSIvPgo8cGF0aCBkPSJNODUuNTMyOSA2Ny4wMDA2TDg1LjQ5NzUgMjg4Ljg0Mkw3NC4yNTYzIDI5NS41MDRMNjUuNDE4NiAzMDAuNzEyTDYzLjI0MzQgMzAyLjAzQzYzLjIwNzkgMzAyLjAzIDYzLjE0MiAzMDIuMDY1IDYzLjExMTUgMzAyLjA5NkM1Ny4wNDczIDMwNS4zNjEgNTAuMTIxMSAzMDcuMjQyIDQyLjczMzUgMzA3LjI0MkMyMS42NjU5IDMwNy4yNDIgNC4yMjM2NiAyOTIuMDQxIDAuNjU5MTU1IDI3MS45OTNDMC40OTE4MzEgMjcxLjA3IDAuMzY1MDcgMjcwLjExMiAwLjI2MzY2MiAyNjkuMTg5QzAuMTMxODMxIDI2Ny40MzkgMC4wMzU0OTMgMjY1LjcyNiAwIDI2My45NzZWMTQuMzA4N0MwIDYuNDI5MyA2LjM5ODg3IDAgMTQuMzA4NyAwQzE3LjI3NDkgMCAyMC4wNDM0IDAuOTIyODE3IDIyLjMyIDIuNDM4ODdMNjYuMDcyNyAzMS4wMjU5QzY2LjMwNTkgMzEuMjIzNyA2Ni41NjQ1IDMxLjM5MSA2Ni44MzMyIDMxLjU1MzJDNzguMTQ1MyAzOS4yNzA0IDg1LjUzMjkgNTIuMjYwOCA4NS41MzI5IDY3LjAwMDZaIiBmaWxsPSJ1cmwoI3BhaW50Ml9saW5lYXJfMTY0N18xNjA2KSIvPgo8cGF0aCBvcGFjaXR5PSIwLjE1IiBkPSJNMjI4LjczNiAyNjUuODc4QzIyOC43MzYgMjY4LjY3NyAyMjguNDczIDI3MS4zNzkgMjI3Ljk4NiAyNzQuMDExQzIyNy44MzkgMjc0LjcxMSAyMjcuNjk3IDI3NS40MSAyMjcuNTI5IDI3Ni4xMUMyMjcuMjE1IDI3Ny4zNjMgMjI2Ljg4IDI3OC41NjkgMjI2LjQ3IDI3OS43NzZDMjI2LjI1MiAyODAuNDA1IDIyNi4wMzQgMjgxLjAyOCAyMjUuNzk1IDI4MS42MzJDMjI1LjU1MiAyODIuMjYxIDIyNS4yODggMjgyLjg2NCAyMjUuMDI1IDI4My40ODhDMjI0LjIyOSAyODUuMzIzIDIyMy4yODUgMjg3LjA4MyAyMjIuMjI2IDI4OC43NzFDMjIwLjg1MiAyOTAuOTkyIDIxOS4yODUgMjkzLjA2NiAyMTcuNTQ2IDI5NC45OTdDMjA5LjU2IDMwMy44MyAxODIuNDM4IDMxOS41NzkgMTcyLjQ0NCAzMjUuOTc4TDE1MC4yNTYgMzM5LjUzNkMxMzQgMzQ5LjU1NSAxMTguNjI3IDM1Ni42NDQgOTkuMjUyOCAzNTcuMTI1Qzk4LjMzNTEgMzU3LjE1MSA5Ny40NDI3IDM1Ny4xNzYgOTYuNTUwMyAzNTcuMTc2Qzk1LjI5NzkgMzU3LjE3NiA5NC4wNjU4IDM1Ny4xNTEgOTIuODMzNiAzNTcuMTA1QzYwLjAyMjkgMzU1Ljg1MyAzMS40MDU1IDMzOC4yMzggMTQuOTA2MyAzMTIuMjA2QzcuMzU2NDYgMzAwLjMxMSAyLjM2MjEgMjg2LjY1NyAwLjY3MzY0NSAyNzEuOTg4QzQuMjE3ODcgMjkyLjAzNiAyMS42OTA1IDMwNy4yMzcgNDIuNzUzMSAzMDcuMjM3QzUwLjEzNTYgMzA3LjIzNyA1Ny4wNjE4IDMwNS4zODIgNjMuMTE1OSAzMDIuMDk2QzYzLjE2MTUgMzAyLjA3MSA2My4yMTIyIDMwMi4wNDUgNjMuMjYyOSAzMDIuMDI1TDY1LjQzMzEgMzAwLjcyMkw3NC4yNjU4IDI5NS41MUw4NS41MDY5IDI4OC44NTJWMjg4LjUzOEw4Ni45NTcgMjg3LjY3MUwxODcuNTQ0IDIyOC4wNzhMMTk1LjI4NyAyMjMuNDk0TDE5Ni4wNTcgMjIzLjc1OEMxOTYuMDgzIDIyMy43NTggMTk2LjEyOCAyMjMuNzgzIDE5Ni4xNTQgMjIzLjc4M0MxOTguMzc0IDIyNC4zMzYgMjAwLjU0NSAyMjUuMDg2IDIwMi42MTggMjI2LjAwNEMyMDcuNDIgMjI4LjA3OCAyMTEuNzYgMjMxLjAyNCAyMTUuNDc3IDIzNC42MTlDMjE2Ljk3MyAyMzYuMDQ0IDIxOC4zNDcgMjM3LjU4NSAyMTkuNjI1IDIzOS4yMjhDMjIwLjcxIDI0MC42MDIgMjIxLjY5OCAyNDIuMDUyIDIyMi41OTEgMjQzLjU2OEMyMjYuNDkgMjUwLjA3MyAyMjguNzM2IDI1Ny43MjUgMjI4LjczNiAyNjUuODc4WiIgZmlsbD0idXJsKCNwYWludDNfbGluZWFyXzE2NDdfMTYwNikiLz4KPHBhdGggb3BhY2l0eT0iMC4xIiBkPSJNODUuNTMyOSA2Ny4wMDA2TDg1LjQ5NzUgMjg4Ljg0Mkw3NC4yNTYzIDI5NS41MDRMNjUuNDE4NiAzMDAuNzEyTDYzLjI0MzQgMzAyLjAzQzYzLjIwNzkgMzAyLjAzIDYzLjE0MiAzMDIuMDY1IDYzLjExMTUgMzAyLjA5NkM1Ny4wNDczIDMwNS4zNjEgNTAuMTIxMSAzMDcuMjQyIDQyLjczMzUgMzA3LjI0MkMyMS42NjU5IDMwNy4yNDIgNC4yMjM2NiAyOTIuMDQxIDAuNjU5MTU1IDI3MS45OTNDMC40OTE4MzEgMjcxLjA3IDAuMzY1MDcgMjcwLjExMiAwLjI2MzY2MiAyNjkuMTg5QzAuMTMxODMxIDI2Ny40MzkgMC4wMzU0OTMgMjY1LjcyNiAwIDI2My45NzZWMTQuMzA4N0MwIDYuNDI5MyA2LjM5ODg3IDAgMTQuMzA4NyAwQzE3LjI3NDkgMCAyMC4wNDM0IDAuOTIyODE3IDIyLjMyIDIuNDM4ODdMNjYuMDcyNyAzMS4wMjU5QzY2LjMwNTkgMzEuMjIzNyA2Ni41NjQ1IDMxLjM5MSA2Ni44MzMyIDMxLjU1MzJDNzguMTQ1MyAzOS4yNzA0IDg1LjUzMjkgNTIuMjYwOCA4NS41MzI5IDY3LjAwMDZaIiBmaWxsPSJ1cmwoI3BhaW50NF9saW5lYXJfMTY0N18xNjA2KSIvPgo8ZGVmcz4KPGxpbmVhckdyYWRpZW50IGlkPSJwYWludDBfbGluZWFyXzE2NDdfMTYwNiIgeDE9IjkyLjUwMTYiIHkxPSIxNTQuNTk5IiB4Mj0iMjQ5LjIxMiIgeTI9IjI0NS4wNzYiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KPHN0b3Agc3RvcC1jb2xvcj0iIzM3QkRGRiIvPgo8c3RvcCBvZmZzZXQ9IjAuMTgzMiIgc3RvcC1jb2xvcj0iIzMzQkZGRCIvPgo8c3RvcCBvZmZzZXQ9IjAuMzU3NiIgc3RvcC1jb2xvcj0iIzI4QzVGNSIvPgo8c3RvcCBvZmZzZXQ9IjAuNTI4IiBzdG9wLWNvbG9yPSIjMTVEMEU5Ii8+CjxzdG9wIG9mZnNldD0iMC41NDY4IiBzdG9wLWNvbG9yPSIjMTJEMUU3Ii8+CjxzdG9wIG9mZnNldD0iMC41OTAzIiBzdG9wLWNvbG9yPSIjMUNEMkU1Ii8+CjxzdG9wIG9mZnNldD0iMC43Njc5IiBzdG9wLWNvbG9yPSIjNDJEOERDIi8+CjxzdG9wIG9mZnNldD0iMC45MTA3IiBzdG9wLWNvbG9yPSIjNTlEQkQ2Ii8+CjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzYyRENENCIvPgo8L2xpbmVhckdyYWRpZW50Pgo8bGluZWFyR3JhZGllbnQgaWQ9InBhaW50MV9saW5lYXJfMTY0N18xNjA2IiB4MT0iMC42NjM1MDQiIHkxPSIyOTAuMzMxIiB4Mj0iMjI4LjczNSIgeTI9IjI5MC4zMzEiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KPHN0b3Agc3RvcC1jb2xvcj0iIzM5RDJGRiIvPgo8c3RvcCBvZmZzZXQ9IjAuMTUwMSIgc3RvcC1jb2xvcj0iIzM4Q0VGRSIvPgo8c3RvcCBvZmZzZXQ9IjAuMjkzMSIgc3RvcC1jb2xvcj0iIzM1QzNGQSIvPgo8c3RvcCBvZmZzZXQ9IjAuNDMyNyIgc3RvcC1jb2xvcj0iIzJGQjBGMyIvPgo8c3RvcCBvZmZzZXQ9IjAuNTQ2OCIgc3RvcC1jb2xvcj0iIzI5OUFFQiIvPgo8c3RvcCBvZmZzZXQ9IjAuNTgyNyIgc3RvcC1jb2xvcj0iIzI2OTJFQyIvPgo8c3RvcCBvZmZzZXQ9IjAuNzYzNSIgc3RvcC1jb2xvcj0iIzFBNkNGMSIvPgo8c3RvcCBvZmZzZXQ9IjAuOTA5IiBzdG9wLWNvbG9yPSIjMTM1NUY0Ii8+CjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzEwNENGNSIvPgo8L2xpbmVhckdyYWRpZW50Pgo8bGluZWFyR3JhZGllbnQgaWQ9InBhaW50Ml9saW5lYXJfMTY0N18xNjA2IiB4MT0iNDIuNzY2IiB5MT0iMzEwLjM3OCIgeDI9IjQyLjc2NiIgeTI9IjUuNDEwNjQiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KPHN0b3Agc3RvcC1jb2xvcj0iIzFCNDhFRiIvPgo8c3RvcCBvZmZzZXQ9IjAuMTIyMSIgc3RvcC1jb2xvcj0iIzFDNTFGMCIvPgo8c3RvcCBvZmZzZXQ9IjAuMzIxMiIgc3RvcC1jb2xvcj0iIzFFNjlGNSIvPgo8c3RvcCBvZmZzZXQ9IjAuNTY3NiIgc3RvcC1jb2xvcj0iIzIxOTBGQiIvPgo8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMyNkI4RjQiLz4KPC9saW5lYXJHcmFkaWVudD4KPGxpbmVhckdyYWRpZW50IGlkPSJwYWludDNfbGluZWFyXzE2NDdfMTYwNiIgeDE9IjQ1Ljk5NjYiIHkxPSIzNDYuNjE4IiB4Mj0iMTg2Ljc0MyIgeTI9IjIwNS44NzIiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KPHN0b3Agc3RvcC1jb2xvcj0id2hpdGUiLz4KPHN0b3Agb2Zmc2V0PSIwLjM3MjYiIHN0b3AtY29sb3I9IiNGREZERkQiLz4KPHN0b3Agb2Zmc2V0PSIwLjUwNjkiIHN0b3AtY29sb3I9IiNGNkY2RjYiLz4KPHN0b3Agb2Zmc2V0PSIwLjYwMjYiIHN0b3AtY29sb3I9IiNFQkVCRUIiLz4KPHN0b3Agb2Zmc2V0PSIwLjY4IiBzdG9wLWNvbG9yPSIjREFEQURBIi8+CjxzdG9wIG9mZnNldD0iMC43NDYzIiBzdG9wLWNvbG9yPSIjQzRDNEM0Ii8+CjxzdG9wIG9mZnNldD0iMC44MDUiIHN0b3AtY29sb3I9IiNBOEE4QTgiLz4KPHN0b3Agb2Zmc2V0PSIwLjg1ODEiIHN0b3AtY29sb3I9IiM4ODg4ODgiLz4KPHN0b3Agb2Zmc2V0PSIwLjkwNjkiIHN0b3AtY29sb3I9IiM2MjYyNjIiLz4KPHN0b3Agb2Zmc2V0PSIwLjk1MjMiIHN0b3AtY29sb3I9IiMzNzM3MzciLz4KPHN0b3Agb2Zmc2V0PSIwLjk5MjYiIHN0b3AtY29sb3I9IiMwOTA5MDkiLz4KPHN0b3Agb2Zmc2V0PSIxIi8+CjwvbGluZWFyR3JhZGllbnQ+CjxsaW5lYXJHcmFkaWVudCBpZD0icGFpbnQ0X2xpbmVhcl8xNjQ3XzE2MDYiIHgxPSI0Mi43NjYiIHkxPSIwIiB4Mj0iNDIuNzY2IiB5Mj0iMzA3LjIzOSIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgo8c3RvcCBzdG9wLWNvbG9yPSJ3aGl0ZSIvPgo8c3RvcCBvZmZzZXQ9IjAuMzcyNiIgc3RvcC1jb2xvcj0iI0ZERkRGRCIvPgo8c3RvcCBvZmZzZXQ9IjAuNTA2OSIgc3RvcC1jb2xvcj0iI0Y2RjZGNiIvPgo8c3RvcCBvZmZzZXQ9IjAuNjAyNiIgc3RvcC1jb2xvcj0iI0VCRUJFQiIvPgo8c3RvcCBvZmZzZXQ9IjAuNjgiIHN0b3AtY29sb3I9IiNEQURBREEiLz4KPHN0b3Agb2Zmc2V0PSIwLjc0NjMiIHN0b3AtY29sb3I9IiNDNEM0QzQiLz4KPHN0b3Agb2Zmc2V0PSIwLjgwNSIgc3RvcC1jb2xvcj0iI0E4QThBOCIvPgo8c3RvcCBvZmZzZXQ9IjAuODU4MSIgc3RvcC1jb2xvcj0iIzg4ODg4OCIvPgo8c3RvcCBvZmZzZXQ9IjAuOTA2OSIgc3RvcC1jb2xvcj0iIzYyNjI2MiIvPgo8c3RvcCBvZmZzZXQ9IjAuOTUyMyIgc3RvcC1jb2xvcj0iIzM3MzczNyIvPgo8c3RvcCBvZmZzZXQ9IjAuOTkyNiIgc3RvcC1jb2xvcj0iIzA5MDkwOSIvPgo8c3RvcCBvZmZzZXQ9IjEiLz4KPC9saW5lYXJHcmFkaWVudD4KPC9kZWZzPgo8L3N2Zz4K" alt="">
+        </button>
+        <div class="engine-picker" id="enginePicker" role="radiogroup" aria-label="常用搜索引擎"></div>
+      </div>
       <input id="q" type="text" autocomplete="off"
              role="combobox" aria-autocomplete="list" aria-controls="sug" aria-expanded="false">
       <button class="mic-btn" id="mic" type="button" title="语音搜索" aria-label="语音搜索" hidden>
@@ -1401,7 +1571,8 @@
 
   <script src="engines.js"></script>
   <script src="keys.js"></script>
-<script src="voice.js"></script>
+  <script src="services.js"></script>
+  <script src="voice.js"></script>
   <script src="newtab.js"></script>
 
 </body>

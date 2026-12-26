@@ -54,6 +54,22 @@
   flex: 1; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* 服务商 / 搜索引擎 Logo：触发器与选项共用；无 data-logo 的选项不占位 */
+.ui-select-logo {
+  flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px;
+  pointer-events: none;
+}
+.ui-select-logo[hidden] { display: none; }
+.ui-select-logo img {
+  display: block; width: 100%; height: 100%;
+  object-fit: contain;
+}
+@media (prefers-color-scheme: dark) {
+  .ui-select-logo.is-mono img { filter: invert(1) brightness(1.08); }
+  .ui-select-logo.is-dark img { filter: brightness(2) saturate(1.15); }
+}
 .ui-select-chevron {
   flex: none;
   display: inline-flex; align-items: center; justify-content: center;

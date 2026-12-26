@@ -32,7 +32,7 @@
 
     var EXT_KEY = 'extSearchConfig';
     var BING_LOGO_SRC = '';
-    var extCfg = { engine: 'bing', suggest: 'bing' };
+    var extCfg = { engine: 'bing', suggest: 'bing', quickSwitchEnabled: true, quickSwitch: null };
 
     function eng(which) {
       var id = which === 'suggest' ? extCfg.suggest : extCfg.engine;
@@ -185,7 +185,128 @@
       }
       renderCategories();
       updatePlaceholder();
+      syncQuickSwitch();
     }
+
+    /* ---------- 快速切换搜索引擎：点击搜索框左侧 Logo，向右展开常用引擎的圆形选项条 ----------
+       交互与视觉照搬多语言搜索的容器 + 折叠条：容器 .engine-tools，按钮 .engine-switch，
+       选项条 .engine-picker（0 宽 → 向右展开），选项 .engine-opt（圆形 24px）。 */
+    var QUICK_DEFAULT = ['bing', 'google', 'baidu'];
+    var QUICK_MAX = 3;
+    var engineTools = document.getElementById('engineTools');
+    var engineBtn = document.getElementById('engineBtn');
+    var enginePicker = document.getElementById('enginePicker');
+
+    // 候选只取搜索引擎（SEARCH_IDS），不是联想来源；去重并最多三个
+    function quickCandidates() {
+      if (extCfg.quickSwitchEnabled === false) return [];
+      var src = (Array.isArray(extCfg.quickSwitch) && extCfg.quickSwitch.length) ? extCfg.quickSwitch : QUICK_DEFAULT;
+      var out = [];
+      for (var i = 0; i < src.length && out.length < QUICK_MAX; i++) {
+        var id = src[i];
+        if (SEARCH_IDS.indexOf(id) >= 0 && out.indexOf(id) < 0) out.push(id);
+      }
+      return out;
+    }
+
+    function renderEnginePicker(list) {
+      if (!enginePicker) return;
+      // 当前引擎不在常用列表里时没有可高亮的项，避免三个选项全都显成暗淡态
+      if (engineTools) engineTools.classList.toggle('no-current', list.indexOf(extCfg.engine) < 0);
+      enginePicker.innerHTML = list.map(function (id) {
+        var e = ENGINES[id];
+        var logo = e.logo || BING_LOGO_SRC;
+        return '<button class="engine-opt" type="button" role="radio" data-engine="' + id + '"'
+          + ' aria-checked="' + (id === extCfg.engine ? 'true' : 'false') + '"'
+          + ' aria-label="切换到' + e.label + '" title="' + e.label + '">'
+          + '<img src="' + logo + '" alt=""'
+          + (e.darkLogo ? ' class="is-dark-mark"' : '') + '></button>';
+      }).join('');
+    }
+
+    function closeEngineMenu() {
+      if (!engineTools || !engineTools.classList.contains('is-open')) return;
+      engineTools.classList.remove('is-open');
+      if (engineBtn) engineBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    function syncQuickSwitch() {
+      var list = quickCandidates();
+      // 功能关闭或有效候选不足两个时回到普通标识：无容器框、按钮不可点
+      var usable = list.length >= 2;
+      if (engineTools) engineTools.classList.toggle('is-off', !usable);
+      if (engineBtn) {
+        engineBtn.disabled = !usable;
+        engineBtn.title = usable ? '切换搜索引擎' : '';
+        engineBtn.setAttribute('aria-label', usable ? '切换搜索引擎，当前 ' + eng('engine').name : '搜索引擎');
+      }
+      renderEnginePicker(list);
+      if (!usable) closeEngineMenu();
+    }
+
+    function openEngineMenu() {
+      if (!engineBtn || engineBtn.disabled || !engineTools) return;
+      closeSug();
+      renderEnginePicker(quickCandidates());
+      engineTools.classList.add('is-open');
+      engineBtn.setAttribute('aria-expanded', 'true');
+    }
+
+    function toggleEngineMenu() {
+      if (!engineTools) return;
+      if (engineTools.classList.contains('is-open')) closeEngineMenu();
+      else openEngineMenu();
+    }
+
+    function switchEngineTo(id) {
+      closeEngineMenu();
+      if (SEARCH_IDS.indexOf(id) < 0 || id === extCfg.engine) return;
+      extCfg.engine = id;
+      applyEngine();
+      try {
+        // 只改引擎字段，其余扩展搜索配置（联想来源、快速切换等）原样保留
+        chrome.storage.local.get([EXT_KEY], function (res) {
+          var cfg = Object.assign({}, (res && res[EXT_KEY]) || {}, { newtabEngine: id });
+          chrome.storage.local.set({ [EXT_KEY]: cfg }, function () { void chrome.runtime.lastError; });
+        });
+      } catch (e) {}
+      if (input) input.focus();
+    }
+
+    if (engineBtn) {
+      engineBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleEngineMenu();
+      });
+    }
+    if (enginePicker) {
+      enginePicker.addEventListener('click', function (e) {
+        var opt = e.target && e.target.closest ? e.target.closest('.engine-opt') : null;
+        if (!opt) return;
+        e.preventDefault();
+        e.stopPropagation();
+        switchEngineTo(opt.getAttribute('data-engine'));
+      });
+      enginePicker.addEventListener('keydown', function (e) {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        var opts = [].slice.call(enginePicker.querySelectorAll('.engine-opt'));
+        var idx = opts.indexOf(document.activeElement);
+        if (idx < 0) return;
+        e.preventDefault();
+        var next = (idx + (e.key === 'ArrowRight' ? 1 : -1) + opts.length) % opts.length;
+        opts[next].focus();
+      });
+    }
+    document.addEventListener('click', function (e) {
+      if (!e.target || !e.target.closest) return;
+      if (!e.target.closest('#engineTools')) closeEngineMenu();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' || !engineTools || !engineTools.classList.contains('is-open')) return;
+      closeEngineMenu();
+      if (engineBtn) engineBtn.focus();
+    });
 
     var timer = null, seq = 0, items = [], active = -1, MIN_ROWS = 5;
 
@@ -955,7 +1076,8 @@
         if (micPermState === 'denied') return '语音搜索（麦克风权限已阻止，点击查看解决方法）';
         if (micPermState === 'prompt') return '语音搜索（点击后在浏览器弹窗中允许麦克风）';
         var p = VOICE && VOICE.providers[voiceCfg.provider];
-        return p ? '语音搜索（由 ' + p.label + ' 识别）' : '语音搜索';
+        var who = p ? (VOICE.displayLabel ? VOICE.displayLabel(voiceCfg.provider) : p.label) : '';
+        return p ? '语音搜索（由 ' + who + ' 识别）' : '语音搜索';
       }
 
       function applyKeyTable(table) {
@@ -964,16 +1086,22 @@
         voiceCfg.key = KEYS ? KEYS.get(keyTable, 'voice', voiceCfg.provider) : '';
       }
 
+      function applyVoiceSnapshot(r) {
+        var vc = (r && r.voiceConfig) || {};
+        // 语音输入只读自己的开关；供应商引用 AI 板块的 ASR 服务配置（asrConfig）
+        voiceCfg.provider = window.OverseasServices
+          ? window.OverseasServices.asrOf(r || {})
+          : (((r && r.asrConfig) && r.asrConfig.provider) || 'deepseek');
+        voiceCfg.enabled = vc.enabled !== false;
+        applyKeyTable(r && r.providerKeys);
+        applyCustom(r && r.voiceCustom);
+        syncMic();
+      }
+
       function loadVoiceCfg() {
         try {
-          chrome.storage.local.get(['voiceConfig', 'providerKeys', 'voiceCustom',
-            'aiConfig', 'prismConfig', 'siConfig', 'prismDeepConfig', 'siDeepConfig'], function (r) {
-            var vc = r.voiceConfig || {};
-            voiceCfg.provider = vc.provider || voiceCfg.provider;
-            voiceCfg.enabled = vc.enabled !== false;
-            applyKeyTable(KEYS ? KEYS.migrate(r).table : {});
-            applyCustom(r.voiceCustom);
-            syncMic();
+          chrome.storage.local.get(['asrConfig', 'voiceConfig', 'providerKeys', 'voiceCustom'], function (r) {
+            applyVoiceSnapshot(r || {});
           });
         } catch (e) { syncMic(); }
       }
@@ -986,20 +1114,7 @@
 
       try {
         chrome.storage.onChanged.addListener(function (ch) {
-          if (ch.voiceCustom) {
-            applyCustom(ch.voiceCustom.newValue);
-            if (VOICE && !VOICE.providers[voiceCfg.provider]) voiceCfg.provider = 'deepseek';
-            applyKeyTable(keyTable);
-            syncMic();
-          }
-          if (ch.voiceConfig) {
-            var vc = ch.voiceConfig.newValue || {};
-            voiceCfg.provider = vc.provider || 'deepseek';
-            voiceCfg.enabled = vc.enabled !== false;
-            applyKeyTable(keyTable);
-            syncMic();
-          }
-          if (ch.providerKeys) { applyKeyTable(ch.providerKeys.newValue); syncMic(); }
+          if (ch.voiceConfig || ch.asrConfig || ch.providerKeys || ch.voiceCustom) loadVoiceCfg();
         });
       } catch (e) {}
 
@@ -1172,7 +1287,7 @@
 
       function startVoice() {
         if (sess || starting) return;
-        if (!voiceReady()) { showMessage('未配置语音识别服务'); setTimeout(resetUI, 2400); return; }
+        if (!voiceReady()) { showMessage('未配置语音供应商'); setTimeout(resetUI, 2400); return; }
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
           fail('当前环境不支持麦克风');
           return;
@@ -1406,15 +1521,11 @@
           return u.href;
         } catch (e) { return ''; }
       }
-      // 自动图标：直接读浏览器自身的 favicon 缓存。
+      // 自动图标：只读浏览器自身的 favicon 缓存，打开新标签页时不向站点发图标请求。
       // Chrome 在用户访问网页后会把图标存入缓存，_favicon/ 取到的就是
       // 书签栏/历史页显示的同一套图标，不依赖任何第三方 favicon 服务。
       function autoIconUrls(real) {
         var out = [];
-        try {
-          // 先直接向站点要 favicon，不依赖是否访问过
-          out.push(new URL(real).origin + '/favicon.ico');
-        } catch (e) {}
         if (chrome.runtime && chrome.runtime.getURL) {
           try {
             var u = new URL(chrome.runtime.getURL('/_favicon/'));
@@ -1946,6 +2057,8 @@
     extCfg.engine = SEARCH_IDS.indexOf(c.newtabEngine) >= 0 ? c.newtabEngine : SEARCH_IDS[0];
     extCfg.suggest = SUGGEST_IDS.indexOf(c.newtabSuggest) >= 0 ? c.newtabSuggest : SUGGEST_IDS[0];
     if (!eng('suggest').suggest) extCfg.suggest = 'bing';   // AI抖音无联想接口，避免旧配置落到空实现
+    extCfg.quickSwitchEnabled = c.quickSwitchEnabled !== false;
+    extCfg.quickSwitch = Array.isArray(c.quickSwitch) ? c.quickSwitch.slice() : null;
     document.body.classList.toggle('hide-shortcuts', !c.showShortcuts);
     if (!c.showShortcuts) {
       var sm = document.getElementById('shortcut-menu');

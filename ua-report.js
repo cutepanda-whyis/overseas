@@ -774,8 +774,9 @@
   }
 
   function loadLogo() {
+    /* 与面板标识同一份矢量源，画到分享图 canvas 上在任意导出倍率都清晰 */
     var url = (window.chrome && chrome.runtime && chrome.runtime.getURL)
-      ? chrome.runtime.getURL('icons/prism-48.png') : 'icons/prism-48.png';
+      ? chrome.runtime.getURL('prism-mark.svg') : 'prism-mark.svg';
     return loadImage(url, 800);
   }
 

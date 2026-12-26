@@ -65,6 +65,20 @@
       txt.className = 'ui-select-option-text';
       txt.textContent = o.textContent;
       li.appendChild(check);
+      var ologo = o.getAttribute('data-logo');
+      if (ologo) {
+        var lspan = document.createElement('span');
+        lspan.className = 'ui-select-logo' +
+          (o.getAttribute('data-logo-mono') === 'true' ? ' is-mono' : '') +
+          (o.getAttribute('data-logo-dark') === 'true' ? ' is-dark' : '');
+        lspan.setAttribute('aria-hidden', 'true');
+        var limg = document.createElement('img');
+        limg.src = ologo;
+        limg.alt = '';
+        limg.draggable = false;
+        lspan.appendChild(limg);
+        li.appendChild(lspan);
+      }
       li.appendChild(txt);
       menu.appendChild(li);
     }
@@ -105,6 +119,14 @@
     var idx = select.selectedIndex;
     var cur = idx >= 0 && select.options[idx] ? select.options[idx] : null;
     inst.valueEl.textContent = cur ? cur.textContent : '';
+    // 触发器上的服务商 / 搜索引擎 Logo：跟随当前选项（没有 data-logo 的选项不显示）
+    var logo = cur ? cur.getAttribute('data-logo') : '';
+    inst.logoEl.hidden = !logo;
+    inst.logoEl.className = 'ui-select-logo' +
+      (logo && cur.getAttribute('data-logo-mono') === 'true' ? ' is-mono' : '') +
+      (logo && cur.getAttribute('data-logo-dark') === 'true' ? ' is-dark' : '');
+    if (logo) inst.logoImg.src = logo;
+    else inst.logoImg.removeAttribute('src');
     var disabled = !!select.disabled;
     inst.wrap.classList.toggle('is-disabled', disabled);
     inst.trigger.setAttribute('aria-disabled', disabled ? 'true' : 'false');
@@ -210,6 +232,14 @@
     trigger.setAttribute('aria-expanded', 'false');
     trigger.setAttribute('aria-controls', id + '-menu');
     trigger.tabIndex = 0;
+    var logoEl = document.createElement('span');
+    logoEl.className = 'ui-select-logo';
+    logoEl.setAttribute('aria-hidden', 'true');
+    logoEl.hidden = true;
+    var logoImg = document.createElement('img');
+    logoImg.alt = '';
+    logoImg.draggable = false;
+    logoEl.appendChild(logoImg);
     var valueEl = document.createElement('span');
     valueEl.className = 'ui-select-value';
     valueEl.id = id + '-value';
@@ -217,6 +247,7 @@
     chevron.className = 'ui-select-chevron';
     chevron.setAttribute('aria-hidden', 'true');
     chevron.innerHTML = CHEVRON;
+    trigger.appendChild(logoEl);
     trigger.appendChild(valueEl);
     trigger.appendChild(chevron);
 
@@ -239,7 +270,7 @@
 
     var inst = {
       id: id, select: select, wrap: wrap, trigger: trigger, menu: menu,
-      valueEl: valueEl, label: label, open: false, active: -1
+      valueEl: valueEl, logoEl: logoEl, logoImg: logoImg, label: label, open: false, active: -1
     };
 
     trigger.addEventListener('click', function (e) {

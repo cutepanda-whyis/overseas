@@ -45,7 +45,9 @@
     music: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="17" r="3"/><path d="M11 17V5l8-2v10"/><circle cx="16" cy="13" r="3"/></svg>',
     org: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5 12 4l9 5.5"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 19h18"/></svg>',
     media: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="14" height="11" rx="2"/><path d="M17 9.5 21 7v10l-4-2.5z"/></svg>',
-    user: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.3 3.1-6 7-6s7 2.7 7 6"/></svg>'
+    user: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.3 3.1-6 7-6s7 2.7 7 6"/></svg>',
+    forum: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>',
+    chart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16"/><path d="m7 15 3.5-4 3 2.5L18 8"/></svg>'
   };
 
   var ENGINES = {
@@ -76,6 +78,73 @@
         maps: { label: '地图', icon: 'pin', base: 'https://cn.bing.com/maps?q=', placeholder: '在 {name} 地图中搜索地点' },
         academic: { label: '学术', icon: 'cap', base: 'https://cn.bing.com/academic/search?q=', placeholder: '在 {name} 学术中搜索论文' },
         dict: { label: '词典', icon: 'book', base: 'https://cn.bing.com/dict/search?q=', placeholder: '在 {name} 词典中查词', noTranslate: true }
+      }
+    },
+    google: {
+      name: 'Google',
+      vendor: 'Google',
+      home: 'https://www.google.com/',
+      label: 'Google',
+      brand: '#4285F4',
+      logo: 'icons/google.svg',
+      suggest: {
+        build: function (w) { return { url: 'https://suggestqueries.google.com/complete/search?client=firefox&hl=zh-CN&q=' + encodeURIComponent(w) }; },
+        parse: function (d) {
+          if (!Array.isArray(d) || !Array.isArray(d[1])) return [];
+          var out = [];
+          for (var i = 0; i < d[1].length && out.length < 8; i++) {
+            var w = typeof d[1][i] === 'string' ? d[1][i].trim() : '';
+            if (w && out.indexOf(w) < 0) out.push(w);
+          }
+          return out;
+        }
+      },
+      // 全部 / 图片 / 视频 / 短视频 / 新闻 / 网页 / 图书 / 财经（取自 zh-CN 结果页顶部分类条）
+      base: 'https://www.google.com/search?q=',
+      placeholder: '在 {name} 中搜索',
+      categories: {
+        web: { label: '全部', icon: 'globe' },
+        images: { label: '图片', icon: 'image', base: 'https://www.google.com/search?udm=2&q=', placeholder: '在 {name} 中搜索图片' },
+        videos: { label: '视频', icon: 'video', base: 'https://www.google.com/search?udm=vids&q=', placeholder: '在 {name} 中搜索视频' },
+        short_videos: { label: '短视频', icon: 'clip', base: 'https://www.google.com/search?udm=short_vids&q=', placeholder: '在 {name} 中搜索短视频' },
+        news: { label: '新闻', icon: 'news', base: 'https://www.google.com/search?tbm=nws&q=', placeholder: '在 {name} 中搜索新闻' },
+        webpages: { label: '网页', icon: 'article', base: 'https://www.google.com/search?udm=web&q=', placeholder: '在 {name} 中搜索网页' },
+        books: { label: '图书', icon: 'book', base: 'https://www.google.com/search?udm=books&q=', placeholder: '在 {name} 中搜索图书' },
+        finance: { label: '财经', icon: 'chart', base: 'https://www.google.com/finance?output=search&q=', placeholder: '在 {name} 财经中搜索' }
+      }
+    },
+    baidu: {
+      name: '百度',
+      vendor: '百度',
+      home: 'https://www.baidu.com/',
+      label: '百度',
+      brand: '#2932E1',
+      logo: 'icons/baidu.svg',
+      darkLogo: true,   // 品牌蓝偏暗，深色模式下提亮
+      suggest: {
+        build: function (w) { return { url: 'https://www.baidu.com/sugrec?prod=pc&wd=' + encodeURIComponent(w) }; },
+        parse: function (d) {
+          var rows = (d && Array.isArray(d.g)) ? d.g : [];
+          var out = [];
+          for (var i = 0; i < rows.length && out.length < 8; i++) {
+            var w = rows[i] && typeof rows[i].q === 'string' ? rows[i].q.trim() : '';
+            if (w && out.indexOf(w) < 0) out.push(w);
+          }
+          return out;
+        }
+      },
+      // 综合 / 文心 / 图片 / 资讯 / 视频 / 笔记 / 地图 / 贴吧（顺序与地址取自百度首页搜索分类条）
+      base: 'https://www.baidu.com/s?wd=',
+      placeholder: '在{name}中搜索',
+      categories: {
+        web: { label: '综合', icon: 'globe' },
+        wenxin: { label: '文心', icon: 'sparkle', base: 'https://chat.baidu.com/search?word=', placeholder: '在{name}文心中提问' },
+        images: { label: '图片', icon: 'image', base: 'https://image.baidu.com/i?tn=baiduimage&ps=1&ct=201326592&lm=-1&cl=2&nc=1&ie=utf-8&word=', placeholder: '在{name}中搜索图片' },
+        news: { label: '资讯', icon: 'news', base: 'https://www.baidu.com/s?rtt=1&bsst=1&cl=2&tn=news&ie=utf-8&word=', placeholder: '在{name}中搜索资讯' },
+        videos: { label: '视频', icon: 'video', base: 'https://www.baidu.com/sf/vsearch?pd=video&tn=vsearch&ie=utf-8&wd=', placeholder: '在{name}中搜索视频' },
+        note: { label: '笔记', icon: 'article', base: 'https://www.baidu.com/s?pd=note&rpf=pc&word=', placeholder: '在{name}中搜索笔记' },
+        maps: { label: '地图', icon: 'pin', base: 'https://map.baidu.com/search/', placeholder: '在{name}地图中搜索地点' },
+        tieba: { label: '贴吧', icon: 'forum', base: 'https://tieba.baidu.com/f?ie=utf-8&kw=', placeholder: '在{name}贴吧中搜索' }
       }
     },
     quark: {
@@ -205,7 +274,8 @@
             source: 'm_general',
             aid: '581610',
             app_name: 'website_douyin_search',
-            device_brand: 'Chrome'
+            device_brand: 'Chrome',
+            in_tfs: 'PC'
           });
           return { url: 'https://so.douyin.com/aweme/v1/m_web/search/sug/?' + q.toString() };
         },
@@ -228,9 +298,9 @@
         live: { label: '直播', icon: 'live', placeholder: '在 {name}中搜索直播' },
         user: { label: '用户', icon: 'user', placeholder: '在 {name}中搜索用户' }
       },
-      // pd 跟随分类
+      // pd 跟随分类；in_tfs=PC 写进默认搜索地址
       suffix: function (cat) {
-        return '&pd=' + (cat || 'general');
+        return '&pd=' + (cat || 'general') + '&in_tfs=PC';
       }
     }
   };

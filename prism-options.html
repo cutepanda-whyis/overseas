@@ -32,17 +32,15 @@
   h1 { font-size: var(--ui-fs-panel); line-height: var(--ui-lh-panel); font-weight: var(--ui-weight-heading); margin: 0; letter-spacing: -.01em; }
   .sub { color: var(--ui-text-2); margin: 0; font-size: var(--ui-fs-label); line-height: var(--ui-lh-label); }
 
-  /* ---------- 顶栏胶囊导航：图标 + 名称，吸顶 ---------- */
+  /* ---------- 顶部胶囊导航：图标 + 名称；始终单行、可横向滑动（溢出时当前分区置顶）；
+     滚出顶部后收起为左上角圆形按钮 + 按钮下方左对齐的竖向弹出列表 ---------- */
+  .nav-dock { margin-bottom: var(--ui-gap-section); }
   nav.tabs {
-    position: sticky;
-    top: 12px;
-    z-index: 30;
     display: flex;
     align-items: center;
     gap: 2px;
     width: fit-content;
     max-width: 100%;
-    margin-bottom: var(--ui-gap-section);
     padding: 4px;
     border: 1px solid var(--ui-stroke);
     border-radius: var(--ui-nav-radius);
@@ -83,6 +81,71 @@
   nav.tabs a.on svg { opacity: 1; }
   nav.tabs a:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
   nav.tabs .sep { flex: none; width: 1px; height: 20px; margin: 0 6px; background: var(--ui-stroke); }
+  /* 顶栏被划出页面后收起为导航按钮：左上角一个圆形悬浮按钮，点击后在按钮下方弹出竖向悬浮列表。
+     列表样式沿用旧的侧边悬浮栏（图标 + 名称同一行、卡片圆角、毛玻璃），位置左对齐按钮、
+     顶边落在按钮下方（不居中）；默认收起，不占内容宽度也不在滚动时挤压 / 重排页面。 */
+  .nav-fab {
+    display: none;
+    position: fixed;
+    left: var(--ui-fab-edge);
+    top: var(--ui-fab-edge);
+    z-index: 31;
+    width: var(--ui-fab-size);
+    height: var(--ui-fab-size);
+    min-width: 0;
+    padding: 0;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--ui-stroke);
+    border-radius: 50%;
+    background: var(--ui-surface);
+    color: var(--ui-text-2);
+    box-shadow: var(--ui-select-menu-shadow);
+    cursor: pointer;
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+  }
+  body.nav-rail .nav-fab { display: inline-flex; }
+  .nav-fab svg {
+    width: var(--ui-icon-sm); height: var(--ui-icon-sm);
+    fill: none; stroke: currentColor; stroke-width: 1.5;
+    stroke-linecap: round; stroke-linejoin: round;
+  }
+  .nav-fab:hover { background: var(--ui-nav-hover-bg); border-color: var(--ui-stroke-strong); color: var(--ui-text); }
+  .nav-fab:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+  body.nav-rail nav.tabs {
+    position: fixed;
+    left: var(--ui-fab-edge);
+    top: calc(var(--ui-fab-edge) + var(--ui-fab-size) + var(--ui-fab-gap));
+    bottom: auto;
+    z-index: 30;
+    transform: none;
+    flex-direction: column;
+    align-items: stretch;
+    width: 124px;
+    max-width: 124px;
+    max-height: calc(100vh - var(--ui-fab-edge) - var(--ui-fab-size) - var(--ui-fab-gap) - var(--ui-fab-edge) - 8px);
+    padding: 6px;
+    /* 横向导航是固定高度胶囊，可用 --ui-nav-radius（Immersive 为 999px）；
+       纵向悬浮框高度随项目变化，必须回到卡片圆角，否则会变成巨型椭圆 */
+    border-radius: var(--ui-card-radius);
+    overflow-x: hidden;
+    overflow-y: auto;
+    box-shadow: var(--ui-select-menu-shadow);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  body.nav-rail.nav-open nav.tabs { opacity: 1; visibility: visible; pointer-events: auto; }
+  /* 悬浮框纵向排列，但每一项仍是图标与名称同一行 */
+  body.nav-rail nav.tabs a {
+    justify-content: flex-start;
+    gap: var(--ui-gap-attach);
+    padding: var(--ui-nav-item-pad-y) var(--ui-pad-control);
+    text-align: left;
+    white-space: nowrap;
+  }
+  body.nav-rail nav.tabs .sep { width: auto; height: 1px; margin: 4px 6px; align-self: stretch; }
 
   /* ---------- 分区页头：标题 + 一句说明 ---------- */
   .panels { min-width: 0; }
@@ -94,11 +157,30 @@
 
   /* ---------- 卡片：封面预览 + 标题 + 设置行 + 操作 ---------- */
   .card-grid { display: grid; gap: var(--ui-gap-card); align-items: start; }
-  .grid-newtab { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: stretch; }
   .grid-about { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   @media (max-width: 920px) {
     .grid-about { grid-template-columns: minmax(0, 1fr); }
   }
+
+  /* ---------- 自适应卡片流（card-flow.js）：按内容高度自动决定整宽 / 一行两个 ----------
+     容器加 .card-flow；脚本量测每张卡在并排列宽下的自然高度，明显高于本组最矮卡的卡片
+     整宽置前（--cf-span: 2），其余并排一行两个；只剩一张单列卡时也整宽。容器过窄时
+     script 写 data-cols="1" 退回单列。无需在 HTML 里手写哪张整宽、哪两张成对。 */
+  .card-flow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-gap-card); align-items: stretch; }
+  .card-flow[data-cols="1"] { grid-template-columns: minmax(0, 1fr); }
+  .card-flow > .card {
+    --cf-span: 1;
+    --cf-order: 0;
+    grid-column: span var(--cf-span);
+    order: var(--cf-order);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .card-flow > .card > .card-body { flex: 1; display: flex; flex-direction: column; }
+  .card-flow > .card > .card-body > .rows { margin-top: auto; }
+  .card-flow.is-measuring { align-items: start; }
+  .card-flow.is-measuring > .card { grid-column: span 1; order: 0; }
 
   .card {
     background: var(--ui-surface);
@@ -139,6 +221,7 @@
   }
   .card h3 { font-size: var(--ui-fs-panel); line-height: var(--ui-lh-panel); font-weight: var(--ui-weight-heading); margin: 0; }
   .card-head .lead { margin: var(--ui-gap-tight) 0 0; }
+  .card-head > .toggle { flex: none; margin-top: calc((var(--ui-lh-panel) - var(--ui-switch-h)) / 2); }
 
   /* ---------- 设置行：名称与说明在左，控件在右；窄卡片自动改为上下堆叠 ---------- */
   /* 行组是纵向节奏容器：行块之间的空隙由 --ui-row-gap 给出（分隔线风格为 0），
@@ -169,6 +252,10 @@
   }
   .row-main > .hint { margin-top: var(--ui-gap-tight); }
   .row-ctl { min-width: 0; display: flex; flex-direction: column; gap: var(--ui-gap-attach); }
+  /* 深度概览关闭时，下属设置置灰不可改（与快速切换关闭时禁用的样式一致） */
+  #cardDeep.is-disabled .rows { opacity: var(--ui-disabled-opacity); }
+  #cardDeep.is-disabled .rows .row:hover { background: transparent; }
+  #cardDeep.is-disabled .rows input { cursor: not-allowed; }
   @container (min-width: 520px) {
     .row:not(.switch) {
       grid-template-columns: minmax(0, 1fr) minmax(220px, 340px);
@@ -214,24 +301,12 @@
   }
   .toggle input:focus-visible + .track { outline: var(--ui-switch-focus); outline-offset: 2px; }
 
-  /* 卡片内的次级说明块，用于从属机制（与字段用一条线分开） */
-  .sub-block {
-    border-top: var(--ui-row-divider);
-    margin-top: var(--ui-gap-card);
-    padding-top: var(--ui-gap-card);
-  }
-  /* 块标题比字段名高一级：同字号，但用主文字色，字段名是次级灰 */
-  .sub-block h3 {
-    font-size: var(--ui-fs-label); line-height: var(--ui-lh-label); font-weight: var(--ui-weight-heading);
-    letter-spacing: .01em; color: var(--ui-text); margin: 0 0 var(--ui-gap-title);
-  }
   /* 标题到说明 12px，说明到字段 16px */
   .lead {
     color: var(--ui-text-2); font-size: var(--ui-fs-caption); line-height: var(--ui-lh-caption);
     margin: var(--ui-gap-title) 0 var(--ui-gap-card);
   }
   /* 卡片内首块内容与标题之间统一 12px：标题要统领整块，不能只贴住第一段 */
-  .card h2 + .note,
   .card h2 + .kv,
   .card h2 + .row { margin-top: var(--ui-gap-title); }
   /* 列表首行上内边距归零，避免 12 + 10 叠加 */
@@ -273,7 +348,7 @@
   /* 数字项只有一两位，撑满整行会让表单显得空旷；窄框靠右对齐到控件列末端，不悬在列中间 */
   input[type="number"] { max-width: 96px; }
   .row-ctl > input[type="number"] { align-self: flex-end; }
-  /* 面板里关闭的功能，设置页不出现 */
+  /* 条件字段与临时提示用 hidden 属性收起 */
   [hidden] { display: none !important; }
 
   /* Edge 直链：输入框带前缀图标，结果是一块可读的文本卡 */
@@ -415,25 +490,26 @@
   }
   .edge-switch:hover { background: var(--ui-surface-muted); border-color: var(--ui-field-border-strong); }
 
-  /* 卡片内操作：与设置行同一条分隔线，按钮与状态同一行 */
+  /* 卡片内操作：与设置行同一条分隔线；次要 / 单次操作靠左，会修改配置的主操作靠右 */
   .card-actions {
-    display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-gap-attach);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: var(--ui-gap-attach);
     margin-top: var(--ui-gap-card);
     padding-top: var(--ui-gap-card);
     border-top: var(--ui-row-divider);
   }
-  .card-actions button { flex: none; }
-  /* 页面级保存栏：独立成条，状态在左、主按钮在右 */
-  .actions {
-    display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-gap-inline);
-    margin-top: var(--ui-gap-card);
-    padding: var(--ui-gap-title) var(--ui-gap-card);
-    border: 1px solid var(--ui-stroke);
-    border-radius: var(--ui-savebar-radius);
-    background: var(--ui-surface);
+  .card-actions-secondary {
+    flex: 1 1 auto; min-width: 0;
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-gap-attach);
   }
-  .actions .status { order: -1; }
-  .actions button { margin-left: auto; }
+  .card-actions-primary {
+    flex: none; margin-left: auto;
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-gap-attach);
+  }
+  .card-actions button { flex: none; }
+  /* 操作行跟着内容自适应：所有按钮都 hidden 且没有状态文字时整行收起（不占高度、不画分隔线），
+     卡片随之自动收缩，不需要逐板块手调间距 */
+  .card-actions:not(:has(button:not([hidden]), a:not([hidden]), .status:not(:empty))) { display: none; }
   .status { font-size: var(--ui-fs-body); text-wrap: balance; }
   .status.ok { color: var(--ui-ok); }
   .status.err { color: var(--ui-danger); }
@@ -462,9 +538,6 @@
   button.primary:active { filter: brightness(.94); }
   button:disabled { opacity: var(--ui-disabled-opacity); cursor: not-allowed; }
 
-  .note { color: var(--ui-text-2); font-size: var(--ui-fs-caption); line-height: var(--ui-lh-caption); margin: 0; }
-  /* 并列的两条说明属于同一块，用轻分隔 8px；12px 会把第二句推成独立一块 */
-  .note + .note { margin-top: var(--ui-gap-para); }
   code { background: var(--ui-surface-muted); padding: 1px 5px; border-radius: var(--ui-radius-control); font-size: var(--ui-fs-caption); }
   .kv {
     display: flex; justify-content: space-between; gap: var(--ui-gap-inline);
@@ -565,7 +638,9 @@
     margin: 2px 0 0;
     font-size: var(--ui-fs-caption); line-height: var(--ui-lh-caption); color: var(--ui-text-2);
   }
-  .bi-sub-head > .bi-meta, .bi-sub-head > button { flex: none; }
+  .bi-sub-head > .bi-meta, .bi-sub-head > button, .bi-sub-head > .toggle { flex: none; }
+  .bi-sub-head > .toggle { margin-top: calc((var(--ui-lh-body) - var(--ui-switch-h)) / 2); }
+  #cardPrism .bi-subs { margin-top: var(--ui-gap-card); }
 
   /* 先进支持：四列平铺条目（不套小卡，靠间距与对齐分区） */
   .adv-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ui-gap-card-tight); }
@@ -1153,7 +1228,125 @@
   }
   .card[data-on="true"] .fp-store-btn::before { opacity: 1; animation: fp-sweep 3.6s ease-in-out infinite; }
 
+  /* 极速验证：搜索结果标题前出现「存疑」标签 */
+  .fp-qv { display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+  .fp-qv-res {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: min(100%, 340px);
+    margin: 0 auto;
+    padding: 9px 11px;
+    border: 1px solid var(--ui-stroke);
+    border-radius: 10px;
+    background: var(--ui-surface);
+    box-shadow: 0 3px 10px var(--ui-accent-soft);
+  }
+  .fp-qv-res:last-child { opacity: .72; }
+  .fp-qv-site {
+    display: block;
+    width: 24px;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--ui-stroke-strong);
+    opacity: .55;
+  }
+  .fp-qv-title { display: flex; align-items: center; gap: 6px; height: 16px; }
+  .fp-qv-title .fp-line { flex: 1 1 auto; }
+  .fp-qv-flag {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    height: 16px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #ca5010;
+    color: #fff;
+    font-size: var(--ui-fs-caption);
+    line-height: 1;
+    font-weight: 600;
+    transition: opacity .26s ease, transform .26s ease, filter .26s ease;
+  }
+  .card[data-on="false"] .fp-qv-flag { opacity: .16; filter: grayscale(1); transform: scale(.84); }
+  .card[data-on="true"] .fp-qv-flag { animation: fp-qv-pulse 2.6s ease-in-out infinite; }
+
+  /* 搜索去重：相似结果折叠成保留项下方的一条折叠卡 */
+  .fp-dd { display: flex; align-items: center; justify-content: center; }
+  .fp-dd-list { display: flex; flex-direction: column; gap: 6px; width: min(100%, 340px); }
+  .fp-dd-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    border: 1px solid var(--ui-stroke);
+    border-radius: 9px;
+    background: var(--ui-surface);
+    box-shadow: 0 2px 8px var(--ui-accent-soft);
+  }
+  .fp-dd-fav {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    background: linear-gradient(135deg, var(--ui-accent), var(--ui-mk-3));
+  }
+  .fp-dd-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .fp-dd-dup {
+    max-height: 46px;
+    opacity: 1;
+    overflow: hidden;
+    transform: none;
+    transition: max-height .3s ease, opacity .24s ease, padding .3s ease, border-width .3s ease, margin .3s ease, transform .3s ease;
+  }
+  .card[data-on="true"] .fp-dd-dup {
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-width: 0;
+    margin-top: -6px;
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  .fp-dd-fold {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    max-height: 0;
+    padding: 0 9px;
+    border-radius: 9px;
+    background: var(--ui-accent-soft);
+    overflow: hidden;
+    opacity: 0;
+    transition: max-height .3s ease, opacity .24s ease, padding .3s ease;
+  }
+  .card[data-on="true"] .fp-dd-fold { max-height: 34px; padding: 7px 9px; opacity: 1; }
+  .fp-dd-mark {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    background: linear-gradient(135deg, var(--ui-mk-1), var(--ui-mk-3));
+  }
+  .card[data-on="true"] .fp-dd-mark { animation: fp-dd-glow 2.4s ease-in-out infinite; }
+  .fp-dd-fold .fp-line { flex: 1 1 auto; }
+  .fp-dd-count {
+    flex: none;
+    width: 28px;
+    height: 10px;
+    border-radius: 999px;
+    background: var(--ui-surface);
+    box-shadow: inset 0 0 0 1px var(--ui-accent-soft);
+  }
+
   /* 预览循环动画：只改 transform / 颜色 / 阴影，不引起布局跳动 */
+  @keyframes fp-qv-pulse {
+    0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 color-mix(in srgb, #ca5010 0%, transparent); }
+    50% { transform: scale(1.05); box-shadow: 0 0 0 4px color-mix(in srgb, #ca5010 18%, transparent); }
+  }
+  @keyframes fp-dd-glow {
+    0%, 100% { box-shadow: 0 0 0 0 transparent; }
+    50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ui-accent) 16%, transparent); }
+  }
   @keyframes fp-sweep {
     0%, 52% { transform: translateX(-110%); }
     86%, 100% { transform: translateX(110%); }
@@ -1297,6 +1490,83 @@
   @media (max-width: 460px) {
     .theme-grid { grid-template-columns: 1fr; }
   }
+
+  /* ---------- 自定义 ASR 配置说明弹窗 ---------- */
+  .modal {
+    position: fixed; inset: 0; z-index: 50;
+    display: flex; align-items: center; justify-content: center;
+    padding: var(--ui-gap-section);
+    background: rgba(0, 0, 0, .40);
+  }
+  .modal[hidden] { display: none; }
+  .modal-card {
+    width: min(460px, 100%);
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-stroke);
+    border-radius: var(--ui-card-radius);
+    padding: var(--ui-pad-card);
+    box-shadow: 0 16px 48px rgba(0, 0, 0, .18);
+  }
+  .modal-doc {
+    width: min(660px, 100%);
+    max-height: min(86vh, 780px);
+    display: flex; flex-direction: column;
+    padding: 0;
+  }
+  .modal-doc-head { flex: none; padding: var(--ui-pad-card) var(--ui-pad-card) 0; }
+  .modal-doc-head h2 {
+    margin: 0;
+    font-size: var(--ui-fs-panel); line-height: var(--ui-lh-panel);
+    font-weight: var(--ui-weight-heading);
+  }
+  .modal-doc-body {
+    flex: 1; min-height: 0; overflow-y: auto;
+    padding: 0 var(--ui-pad-card);
+    overscroll-behavior: contain;
+  }
+  .modal-doc-body h3 {
+    margin: var(--ui-gap-card) 0 var(--ui-gap-tight);
+    font-size: var(--ui-fs-body); line-height: var(--ui-lh-body);
+    font-weight: var(--ui-weight-heading);
+  }
+  .modal-text {
+    margin: var(--ui-gap-title) 0 0;
+    font-size: var(--ui-fs-caption); line-height: var(--ui-lh-caption);
+    color: var(--ui-text-2);
+  }
+  .doc-list {
+    margin: 0; padding-left: 1.25em;
+    display: flex; flex-direction: column; gap: 4px;
+    font-size: var(--ui-fs-caption); line-height: var(--ui-lh-caption);
+    color: var(--ui-text-2);
+  }
+  .doc-list code, .modal-text code {
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-fs-caption);
+    padding: 1px 4px; border-radius: var(--ui-radius-control);
+    background: var(--ui-bg); color: var(--ui-text);
+  }
+  .modal-code {
+    margin: var(--ui-gap-tight) 0 0;
+    padding: var(--ui-gap-title) var(--ui-gap-card);
+    background: var(--ui-bg);
+    border: 1px solid var(--ui-stroke);
+    border-radius: var(--ui-radius-control);
+    font-family: var(--ui-font-mono);
+    font-size: var(--ui-fs-caption); line-height: var(--ui-lh-caption);
+    color: var(--ui-text);
+    white-space: pre-wrap; word-break: break-word;
+    overflow-x: auto;
+  }
+  .modal-doc .modal-actions {
+    flex: none;
+    display: flex; justify-content: flex-end; gap: var(--ui-gap-attach);
+    margin-top: var(--ui-gap-title);
+    padding: var(--ui-gap-card) var(--ui-pad-card) var(--ui-pad-card);
+    border-top: var(--ui-row-divider);
+  }
+  #voiceCustom { min-height: 144px; }
+  #voiceCustom::placeholder { white-space: pre-wrap; }
 </style>
 <link rel="stylesheet" href="ui-select.css">
 <link rel="stylesheet" href="themes.css">
@@ -1331,6 +1601,7 @@
   </header>
 
   <!-- 顶级项：AI（全局）与 Prism（功能）是同一层级 -->
+  <div class="nav-dock" id="navDock">
   <nav class="tabs" id="nav" aria-label="设置分区">
     <a data-page="ai" class="on"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2l1.4 3.7 3.7 1.4-3.7 1.4L8 12.4 6.6 8.7 2.9 7.3l3.7-1.4z"/></svg><span>AI</span></a>
     <a data-page="prism" id="navPrism"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2l5.6 3L8 8.2 2.4 5.2z"/><path d="M2.6 8l5.4 2.9L13.4 8"/><path d="M2.6 10.8L8 13.7l5.4-2.9"/></svg><span>Prism</span></a>
@@ -1340,21 +1611,25 @@
     <span class="sep" aria-hidden="true"></span>
     <a data-page="about"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/><path d="M8 7.3v3.4"/><path d="M8 5.1h.01"/></svg><span>关于</span></a>
   </nav>
+  </div>
+  <button type="button" class="nav-fab" id="navFab" aria-label="设置分区" aria-haspopup="true" aria-expanded="false" aria-controls="nav">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11"/><path d="M2.5 8h11"/><path d="M2.5 12h11"/></svg>
+  </button>
 
   <div class="panels">
-    <!-- ---------------- AI：全局模型配置 ---------------- -->
+    <!-- ---------------- AI：统一管理外部 AI 服务 ---------------- -->
     <section class="page on" data-page="ai">
       <header class="page-head">
         <h2 class="page-title">AI</h2>
-        <p class="page-desc">一份模型接口与凭据，供 Prism 等 AI 功能共用。</p>
+        <p class="page-desc">统一管理模型、语音识别与网页获取等服务。</p>
       </header>
-      <div class="card-grid">
+      <div class="card-grid card-flow">
         <div class="card">
           <div class="card-head">
             <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 2l1.4 3.7L13 7.1 9.4 8.6 8 12.3 6.6 8.6 3 7.1l3.6-1.4z"/></svg></span>
             <div class="card-head-text">
-              <h3>模型接口</h3>
-              <p class="lead">所有 AI 功能共用这份模型配置，修改后立即生效。</p>
+              <h3>通用模型</h3>
+              <p class="lead">对话与内容生成所用的模型服务与凭据。</p>
             </div>
           </div>
           <div class="rows">
@@ -1365,10 +1640,11 @@
               </div>
               <div class="row-ctl">
                 <select id="provider">
-                  <option value="deepseek">DeepSeek</option>
-                  <option value="openai">OpenAI</option>
-                  <option value="lmstudio">LM Studio / Ollama</option>
-                  <option value="custom">自定义</option>
+                  <option value="deepseek" data-logo="icons/providers/deepseek.svg">DeepSeek</option>
+                  <option value="openai" data-logo="icons/providers/openai.svg" data-logo-mono="true">OpenAI</option>
+                  <option value="lmstudio" data-logo="icons/providers/lmstudio.svg" data-logo-mono="true">LM Studio</option>
+                  <option value="ollama" data-logo="icons/providers/ollama.svg" data-logo-mono="true">Ollama</option>
+                  <option value="custom" data-logo="icons/providers/custom.svg">自定义</option>
                 </select>
               </div>
             </div>
@@ -1400,86 +1676,170 @@
                   <select id="model"></select>
                   <button type="button" id="loadModels">获取模型</button>
                 </div>
-                <input type="text" id="modelCustom" spellcheck="false" placeholder="输入模型名称" hidden>
+                <input type="text" id="modelCustom" aria-label="自定义模型名称" spellcheck="false" placeholder="输入模型名称" hidden>
               </div>
             </div>
           </div>
           <div class="card-actions">
-            <button type="button" id="test">测试连接</button>
-            <span class="status" id="status" role="status"></span>
-          </div>
-        </div>
-      </div>
-      <div class="actions">
-        <button class="primary" id="save">保存</button>
-        <span class="status" id="statusSave" role="status"></span>
-      </div>
-    </section>
-
-    <!-- ---------------- Prism：功能自身 ---------------- -->
-    <section class="page" data-page="prism" id="pagePrism">
-      <header class="page-head">
-        <h2 class="page-title">Prism</h2>
-        <p class="page-desc">在 Bing 搜索结果页顶部生成 AI 概览，内容由全局模型生成。</p>
-      </header>
-      <div class="card-grid">
-        <div class="card has-preview" id="cardPrism" data-on="true">
-          <div class="feature-preview fp-prism" aria-hidden="true">
-            <div class="fp-serp-bar"><span class="fp-mag"></span><span class="fp-line w-40"></span></div>
-            <div class="fp-prism-mini">
-              <div class="fp-prism-top"><span class="fp-prism-mark"></span><span class="fp-line w-24 fp-strong"></span><span class="fp-pill"></span></div>
-              <div class="fp-prism-row"><span class="fp-bullet"></span><span class="fp-line w-80"></span><span class="fp-cite"></span></div>
-              <div class="fp-prism-row"><span class="fp-bullet"></span><span class="fp-line w-65"></span><span class="fp-cite"></span></div>
-              <div class="fp-prism-row"><span class="fp-bullet"></span><span class="fp-line w-70"></span><span class="fp-cite"></span></div>
+            <div class="card-actions-secondary">
+              <button type="button" id="test">测试连接</button>
+              <span class="status" id="status" role="status"></span>
             </div>
-            <div class="fp-serp-res"><span class="fp-line w-45 fp-strong"></span><span class="fp-line w-85"></span></div>
-          </div>
-          <div class="card-body">
-            <div class="card-head">
-              <div class="card-head-text">
-                <h3>基础选项</h3>
-                <p class="lead">在 Bing 搜索结果页顶部显示 AI 概览卡片，内容由上面配置的模型生成。</p>
-              </div>
-            </div>
-            <div class="rows">
-              <div class="row">
-                <div class="row-main">
-                  <label for="maxPoints">最多要点数</label>
-                  <div class="hint">概览卡片显示的要点数量，2–10 条，默认 6 条。</div>
-                </div>
-                <div class="row-ctl">
-                  <input type="number" id="maxPoints" min="2" max="10" step="1">
-                </div>
-              </div>
+            <div class="card-actions-primary">
+              <button type="button" class="primary" id="saveAI" hidden>保存</button>
             </div>
           </div>
         </div>
 
-        <div class="card" id="cardDeep">
+        <div class="card" id="cardDecision">
           <div class="card-head">
             <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 2.2l5.6 3L8 8.2 2.4 5.2z"/><path d="M2.6 8l5.4 2.9L13.4 8"/><path d="M2.6 10.8L8 13.7l5.4-2.9"/></svg></span>
             <div class="card-head-text">
-              <h3>深度概览</h3>
-              <p class="lead">除搜索结果摘要外，还会读取候选网页的正文，用更完整的内容生成要点。</p>
+              <h3>Decision 模型</h3>
+              <p class="lead">结构化判断与决策所用的模型服务与凭据。</p>
+            </div>
+          </div>
+          <div class="rows">
+            <div class="row">
+              <div class="row-main">
+                <label for="decProvider">供应商</label>
+                <div class="hint">选择供应商后自动填入对应的 API 地址与模型，仍可手动修改。</div>
+              </div>
+              <div class="row-ctl">
+                <select id="decProvider">
+                  <option value="typesafe" data-logo="icons/providers/typesafe.svg">TypeSafe</option>
+                  <option value="startlux" data-logo="icons/providers/startlux.svg">StartLux</option>
+                </select>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <label for="decEndpoint">API 地址</label>
+                <div class="hint">可填完整的 API 地址，也可只填到 /v1，其余部分自动补全；本地或内网服务可填 http:// 地址。</div>
+              </div>
+              <div class="row-ctl">
+                <input type="text" id="decEndpoint" spellcheck="false" placeholder="https://api.typesafe.ai/v1/systemone">
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <label for="decKey">API Key</label>
+                <div class="hint">仅保存在本机浏览器，不会上传到开发者服务器。</div>
+              </div>
+              <div class="row-ctl">
+                <input type="password" id="decKey" spellcheck="false" autocomplete="off" placeholder="API Key">
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <label for="decModel">模型名称</label>
+                <div class="hint" id="decModelHint">填写 API Key 后可获取模型列表，也可手动输入模型名称；本地服务无需 Key。</div>
+              </div>
+              <div class="row-ctl">
+                <div class="field-row">
+                  <select id="decModel"></select>
+                  <button type="button" id="decLoadModels">获取模型</button>
+                </div>
+                <input type="text" id="decModelCustom" aria-label="自定义 Decision 模型名称" spellcheck="false" placeholder="输入模型名称" hidden>
+              </div>
+            </div>
+          </div>
+          <div class="card-actions">
+            <div class="card-actions-secondary">
+              <button type="button" id="decTest">测试连接</button>
+              <span class="status" id="decStatus" role="status"></span>
+            </div>
+            <div class="card-actions-primary">
+              <button type="button" class="primary" id="saveDecision" hidden>保存</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" id="cardASR">
+          <div class="card-head">
+            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 16 16"><rect x="6" y="2.2" width="4" height="7.2" rx="2"/><path d="M3.8 7.6a4.2 4.2 0 0 0 8.4 0"/><path d="M8 12v2"/></svg></span>
+            <div class="card-head-text">
+              <h3>ASR 服务</h3>
+              <p class="lead">语音转文字所用的供应商与凭据。</p>
+            </div>
+          </div>
+          <div class="rows">
+            <div class="row">
+              <div class="row-main">
+                <label for="voiceProvider">供应商</label>
+                <div class="hint">语音转文字由所选服务完成。</div>
+              </div>
+              <div class="row-ctl">
+                <select id="voiceProvider"></select>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <label for="voiceKey">API Key</label>
+                <div class="hint" id="voiceKeyHint">仅保存在本机。</div>
+              </div>
+              <div class="row-ctl">
+                <input type="password" id="voiceKey" spellcheck="false" autocomplete="off" placeholder="填写该服务的 API Key">
+              </div>
+            </div>
+            <div class="row" id="voiceCustomRow" hidden>
+              <div class="row-main">
+                <label for="voiceCustom">自定义配置</label>
+                <div class="hint">粘贴 JSON 后点导入。</div>
+              </div>
+              <div class="row-ctl">
+                <textarea id="voiceCustom" spellcheck="false" placeholder='[
+  {
+    "id": "my-asr",
+    "label": "我的语音识别",
+    "kind": "multipart",
+    "endpoint": "https://asr.example.com/v1/audio/transcriptions",
+    "model": "whisper-1",
+    "maxBytes": 8388608
+  }
+]'></textarea>
+              </div>
+            </div>
+          </div>
+          <div class="card-actions">
+            <div class="card-actions-secondary">
+              <button type="button" id="voiceTest">测试连接</button>
+              <button type="button" id="voiceDocs">查看文档</button>
+              <span class="status" id="voiceImportStatus" role="status"></span>
+            </div>
+            <div class="card-actions-primary">
+              <button type="button" id="voiceImport" hidden>导入</button>
+              <button type="button" id="voiceDelete" hidden>删除</button>
+              <button type="button" class="primary" id="saveVoice" hidden>保存</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" id="cardWebFetch">
+          <div class="card-head">
+            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c1.8 1.7 2.8 3.8 2.8 6S9.8 12.3 8 14c-1.8-1.7-2.8-3.8-2.8-6S6.2 3.7 8 2Z"/></svg></span>
+            <div class="card-head-text">
+              <h3>Web Fetch 服务</h3>
+              <p class="lead">按网页地址读取正文所用的服务与凭据。</p>
             </div>
           </div>
           <div class="rows">
             <div class="row">
               <div class="row-main">
                 <label for="fetchProvider">供应商</label>
-                <div class="hint" id="fetchProviderHint">按成功调用计费，$0.75 / 1000 次，费用计入 DeepSeek 账户。</div>
+                <div class="hint" id="fetchProviderHint">支持匿名调用，每日 1000 次；填写 Key 后按 $3 / 1000 次计费，失败与超时不计费。</div>
               </div>
               <div class="row-ctl">
                 <select id="fetchProvider">
-                  <option value="deepseek">DeepSeek</option>
-                  <option value="anysearch">AnySearch</option>
+                  <option value="deepseek" data-logo="icons/providers/deepseek.svg">DeepSeek</option>
+                  <option value="anysearch" data-logo="icons/providers/anysearch.svg" selected>AnySearch</option>
                 </select>
               </div>
             </div>
-            <div class="row" id="rowFetchKey">
+            <div class="row" id="rowFetchKey" hidden>
               <div class="row-main">
                 <label for="fetchKey">API Key</label>
-                <div class="hint">用于读取候选网页正文，与模型密钥分开保存。</div>
+                <div class="hint">用于读取网页正文，与其它服务的密钥分开保存。</div>
               </div>
               <div class="row-ctl">
                 <input type="password" id="fetchKey" spellcheck="false" autocomplete="off" placeholder="填写 DeepSeek 的 API Key">
@@ -1494,29 +1854,175 @@
                 <input type="password" id="anysearchKey" spellcheck="false" autocomplete="off" placeholder="留空则匿名调用">
               </div>
             </div>
-            <div class="row">
-              <div class="row-main">
-                <label for="deepCount">网页数量</label>
-                <div class="hint">每次概览读取的网页数量，1–5 个，默认 3 个。</div>
-              </div>
-              <div class="row-ctl">
-                <input type="number" id="deepCount" min="1" max="5" step="1">
-              </div>
-            </div>
           </div>
           <div class="card-actions">
-            <button type="button" id="fetchTest">测试连接</button>
-            <span class="status" id="fetchStatus" role="status"></span>
-          </div>
-          <div class="sub-block">
-            <h3>来源筛选</h3>
-            <p class="note">候选网页自动去重，优先选择内容差异较大的来源；个别页面读取失败不影响整体。</p>
+            <div class="card-actions-secondary">
+              <button type="button" id="fetchTest">测试连接</button>
+              <span class="status" id="fetchStatus" role="status"></span>
+            </div>
+            <div class="card-actions-primary">
+              <button type="button" class="primary" id="saveWebFetch" hidden>保存</button>
+            </div>
           </div>
         </div>
       </div>
-      <div class="actions">
-        <button class="primary" id="saveSi">保存</button>
-        <span class="status" id="statusSi"></span>
+    </section>
+
+    <!-- ---------------- Prism：功能自身 ---------------- -->
+    <section class="page" data-page="prism" id="pagePrism">
+      <header class="page-head">
+        <h2 class="page-title">Prism</h2>
+        <p class="page-desc">对搜索结果进行再处理。</p>
+      </header>
+      <div class="card-grid card-flow">
+        <div class="card has-preview" id="cardPrism" data-on="true">
+          <div class="feature-preview fp-prism" aria-hidden="true">
+            <div class="fp-serp-bar"><span class="fp-mag"></span><span class="fp-line w-40"></span></div>
+            <div class="fp-prism-mini">
+              <div class="fp-prism-top"><span class="fp-prism-mark"></span><span class="fp-line w-24 fp-strong"></span><span class="fp-pill"></span></div>
+              <div class="fp-prism-row"><span class="fp-bullet"></span><span class="fp-line w-80"></span><span class="fp-cite"></span></div>
+              <div class="fp-prism-row"><span class="fp-bullet"></span><span class="fp-line w-65"></span><span class="fp-cite"></span></div>
+              <div class="fp-prism-row"><span class="fp-bullet"></span><span class="fp-line w-70"></span><span class="fp-cite"></span></div>
+            </div>
+            <div class="fp-serp-res"><span class="fp-line w-45 fp-strong"></span><span class="fp-line w-85"></span></div>
+          </div>
+          <div class="card-body">
+            <div class="card-head">
+              <div class="card-head-text">
+                <h3>AI 概览</h3>
+                <p class="lead">在 Bing 搜索结果页顶部显示 AI 概览卡片，内容由通用模型生成。</p>
+              </div>
+              <label class="toggle">
+                <input type="checkbox" id="overviewEnabled" aria-label="AI 概览">
+                <span class="track"><span class="thumb"></span></span>
+              </label>
+            </div>
+            <div class="rows">
+              <div class="row">
+                <div class="row-main">
+                  <label for="maxPoints">最多要点数</label>
+                  <div class="hint">概览卡片显示的要点数量，2–10 条，默认 6 条。</div>
+                </div>
+                <div class="row-ctl">
+                  <input type="number" id="maxPoints" min="2" max="10" step="1">
+                </div>
+              </div>
+            </div>
+            <div class="card-actions">
+              <div class="card-actions-secondary">
+                <span class="status" id="overviewStatus" role="status"></span>
+              </div>
+              <div class="card-actions-primary">
+                <button type="button" class="primary" id="saveOverview" hidden>保存</button>
+              </div>
+            </div>
+
+            <div class="bi-subs">
+              <div class="bi-sub is-disabled" id="cardDeep">
+                <div class="bi-sub-head">
+                  <div class="bi-sub-head-text">
+                    <h4 class="bi-sub-title">深度概览</h4>
+                    <p class="bi-sub-desc">除搜索结果摘要外，还会读取候选网页的正文，用更完整的内容生成要点；网页正文由 Web Fetch 服务提供支持。</p>
+                  </div>
+                  <label class="toggle">
+                    <input type="checkbox" id="deepEnabled" aria-label="深度概览">
+                    <span class="track"><span class="thumb"></span></span>
+                  </label>
+                </div>
+                <div class="rows">
+                <div class="row">
+                  <div class="row-main">
+                    <label for="deepCount">网页数量</label>
+                    <div class="hint">每次概览读取的网页数量，1–5 个，默认 3 个。</div>
+                  </div>
+                  <div class="row-ctl">
+                    <input type="number" id="deepCount" min="1" max="5" step="1" disabled>
+                  </div>
+                </div>
+              </div>
+              <div class="card-actions">
+                <div class="card-actions-secondary">
+                  <span class="status" id="deepStatus" role="status"></span>
+                </div>
+                <div class="card-actions-primary">
+                  <button type="button" class="primary" id="saveDeep" disabled hidden>保存</button>
+                </div>
+              </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card has-preview" id="cardQuickVerify" data-on="true">
+            <div class="feature-preview fp-qv" aria-hidden="true">
+              <div class="fp-qv-res">
+                <span class="fp-qv-site"></span>
+                <div class="fp-qv-title"><span class="fp-qv-flag">存疑</span><span class="fp-line w-70 fp-strong"></span></div>
+                <span class="fp-line w-55"></span>
+              </div>
+              <div class="fp-qv-res">
+                <span class="fp-qv-site"></span>
+                <div class="fp-qv-title"><span class="fp-line w-65 fp-strong"></span></div>
+                <span class="fp-line w-45"></span>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="card-head">
+                <div class="card-head-text">
+                  <h3>极速验证</h3>
+                  <p class="lead">在搜索结果中标注「存疑」，快速发现可能失实的信息。优先使用 Decision 模型验证，无可用时退回通用模型。</p>
+                </div>
+              </div>
+              <div class="rows">
+                <div class="row switch">
+                  <div class="row-main">
+                    <label for="qvEnabled">极速验证</label>
+                    <div class="hint">开启后对当前页的搜索结果进行验证并标注。</div>
+                  </div>
+                  <div class="row-ctl">
+                    <label class="toggle">
+                      <input type="checkbox" id="qvEnabled" aria-label="极速验证">
+                      <span class="track"><span class="thumb"></span></span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card has-preview" id="cardDedupe" data-on="true">
+            <div class="feature-preview fp-dd" aria-hidden="true">
+              <div class="fp-dd-list">
+                <div class="fp-dd-row fp-dd-keep"><span class="fp-dd-fav"></span><span class="fp-dd-copy"><i class="fp-line w-65 fp-strong"></i><i class="fp-line w-45"></i></span></div>
+                <div class="fp-dd-row fp-dd-dup"><span class="fp-dd-fav"></span><span class="fp-dd-copy"><i class="fp-line w-60 fp-strong"></i><i class="fp-line w-40"></i></span></div>
+                <div class="fp-dd-row fp-dd-dup"><span class="fp-dd-fav"></span><span class="fp-dd-copy"><i class="fp-line w-55 fp-strong"></i><i class="fp-line w-45"></i></span></div>
+                <div class="fp-dd-fold"><span class="fp-dd-mark"></span><span class="fp-line w-40 fp-strong"></span><span class="fp-dd-count"></span></div>
+                <div class="fp-dd-row fp-dd-next"><span class="fp-dd-fav"></span><span class="fp-dd-copy"><i class="fp-line w-55 fp-strong"></i><i class="fp-line w-40"></i></span></div>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="card-head">
+                <div class="card-head-text">
+                  <h3>搜索去重</h3>
+                  <p class="lead">折叠相似的搜索结果，减少重复内容。</p>
+                </div>
+              </div>
+              <div class="rows">
+                <div class="row switch">
+                  <div class="row-main">
+                    <label for="dedupeEnabled">搜索去重</label>
+                    <div class="hint">开启后自动折叠当前页中相似的搜索结果。</div>
+                  </div>
+                  <div class="row-ctl">
+                    <label class="toggle">
+                      <input type="checkbox" id="dedupeEnabled" aria-label="搜索去重">
+                      <span class="track"><span class="thumb"></span></span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
       </div>
     </section>
 
@@ -1524,9 +2030,9 @@
     <section class="page" data-page="extsearch" id="pageExt">
       <header class="page-head">
         <h2 class="page-title">增强功能</h2>
-        <p class="page-desc">针对 Edge 加载项商店的页面增强与 CRX 直链工具。</p>
+        <p class="page-desc">为常用网站与浏览器页面提供增强能力的工具。</p>
       </header>
-      <div class="card-grid">
+      <div class="card-grid card-flow">
         <div class="card has-preview" id="cardEdge" data-on="true">
           <div class="feature-preview fp-store" aria-hidden="true">
             <div class="fp-store-card">
@@ -1591,7 +2097,7 @@
                 </button>
               </div>
               <div class="edge-result-note" id="edgeNote">上方为官方 CRX 直链，可直接复制，也可切换为命令行下载。</div>
-              <input class="edge-result-url" id="edgeOut" type="text" readonly spellcheck="false">
+              <input class="edge-result-url" id="edgeOut" type="text" aria-label="Edge 加载项直链或下载命令" readonly spellcheck="false">
               <div class="edge-result-actions">
                 <button type="button" class="edge-switch" id="edgeSwitch">切换为 curl</button>
               </div>
@@ -1607,7 +2113,7 @@
         <h2 class="page-title">新标签页</h2>
         <p class="page-desc">搜索框、快捷方式与语音输入。</p>
       </header>
-      <div class="card-grid grid-newtab">
+      <div class="card-grid card-flow">
         <div class="card has-preview">
           <div class="feature-preview fp-search" aria-hidden="true">
             <div class="fp-searchbar">
@@ -1644,6 +2150,29 @@
                 </div>
                 <div class="row-ctl">
                   <select id="newtabSuggest"></select>
+                </div>
+              </div>
+              <div class="row switch">
+                <div class="row-main">
+                  <label for="quickSwitchEnabled">快速切换</label>
+                  <div class="hint">开启后点击搜索框左侧图标，可在常用搜索引擎之间切换。</div>
+                </div>
+                <div class="row-ctl">
+                  <label class="toggle">
+                    <input type="checkbox" id="quickSwitchEnabled" aria-label="快速切换">
+                    <span class="track"><span class="thumb"></span></span>
+                  </label>
+                </div>
+              </div>
+              <div class="row" id="rowQuickSwitch">
+                <div class="row-main">
+                  <label for="quickSwitch1">常用搜索引擎</label>
+                  <div class="hint">点击搜索框左侧图标时显示这三个服务。</div>
+                </div>
+                <div class="row-ctl">
+                  <select id="quickSwitch1" aria-label="常用搜索引擎 1"></select>
+                  <select id="quickSwitch2" aria-label="常用搜索引擎 2"></select>
+                  <select id="quickSwitch3" aria-label="常用搜索引擎 3"></select>
                 </div>
               </div>
             </div>
@@ -1697,43 +2226,22 @@
             <div class="card-head">
               <div class="card-head-text">
                 <h3>语音输入</h3>
-                <p class="lead">把语音转成文字填入搜索框，识别服务可自行选择。</p>
+                <p class="lead">把语音转成文字填入搜索框。</p>
               </div>
             </div>
             <div class="rows">
-              <div class="row">
+              <div class="row switch">
                 <div class="row-main">
-                  <label for="voiceProvider">识别服务</label>
-                  <div class="hint">语音转文字由所选服务完成。</div>
+                  <label for="voiceEnabled">语音输入</label>
+                  <div class="hint">开启后搜索框显示麦克风，用语音填词。</div>
                 </div>
                 <div class="row-ctl">
-                  <select id="voiceProvider"></select>
+                  <label class="toggle">
+                    <input type="checkbox" id="voiceEnabled" aria-label="语音输入">
+                    <span class="track"><span class="thumb"></span></span>
+                  </label>
                 </div>
               </div>
-              <div class="row">
-                <div class="row-main">
-                  <label for="voiceKey">API Key</label>
-                  <div class="hint" id="voiceKeyHint">仅保存在本机。</div>
-                </div>
-                <div class="row-ctl">
-                  <input type="password" id="voiceKey" spellcheck="false" autocomplete="off" placeholder="填写该服务的 API Key">
-                </div>
-              </div>
-              <div class="row" id="voiceCustomRow" hidden>
-                <div class="row-main">
-                  <label for="voiceCustom">自定义配置</label>
-                  <div class="hint">粘贴 JSON 后点导入。</div>
-                </div>
-                <div class="row-ctl">
-                  <textarea id="voiceCustom" spellcheck="false" placeholder='[{"id":"my-asr","label":"语音","kind":"multipart","endpoint":"https://a.b/asr"}]'></textarea>
-                </div>
-              </div>
-            </div>
-            <div class="card-actions">
-              <button type="button" id="voiceTest">测试连接</button>
-              <button type="button" id="voiceImport" hidden>导入</button>
-              <button type="button" id="voiceDelete" hidden>删除</button>
-              <span class="status" id="voiceImportStatus" role="status"></span>
             </div>
           </div>
         </div>
@@ -1754,7 +2262,7 @@
     <section class="page" data-page="about">
       <header class="page-head">
         <h2 class="page-title">关于</h2>
-        <p class="page-desc">浏览器环境、版本与说明。</p>
+        <p class="page-desc">浏览器环境与扩展信息。</p>
       </header>
       <div class="card-grid grid-about">
         <div class="card card-full" id="cardBrowser">
@@ -1847,28 +2355,111 @@
             </div>
           </div>
         </div>
-        <div class="card">
+        <div class="card card-full">
           <div class="card-head">
             <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 7.2v3.3"/><path d="M8 5.1h.01"/></svg></span>
-            <div class="card-head-text"><h3>关于</h3></div>
+            <div class="card-head-text">
+              <h3>扩展信息</h3>
+              <p class="lead">喜欢本扩展，可以去商店给个好评，或在 GitHub 点亮 Star！</p>
+            </div>
           </div>
           <div class="kv"><span>名称</span><span>Overseas</span></div>
           <div class="kv"><span>开发者</span><span>Pro Max S Ultra</span></div>
           <div class="kv"><span>版本</span><span id="extVersion">—</span></div>
-        </div>
-        <div class="card">
-          <div class="card-head">
-            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3 2.8h7.2A1.8 1.8 0 0 1 12 4.6V13H4.2A1.2 1.2 0 0 1 3 11.8z"/><path d="M5.2 5.5h4.6"/><path d="M5.2 8h4.6"/></svg></span>
-            <div class="card-head-text"><h3>说明</h3></div>
-          </div>
-          <p class="note">模型接口支持任意 OpenAI 兼容服务，内置 DeepSeek、OpenAI、LM Studio / Ollama 预设。</p>
-          <p class="note">Prism 是 Overseas 内置的 AI 概览功能，在 Bing 搜索结果页顶部生成要点摘要。</p>
         </div>
       </div>
     </section>
   </div>
 
 <div class="bi-toast" id="uaStatus" role="status" aria-live="polite"></div>
+
+<div class="modal" id="voiceDocsModal" hidden>
+  <div class="modal-card modal-doc" role="dialog" aria-modal="true" aria-labelledby="voiceDocsTitle">
+    <div class="modal-doc-head">
+      <h2 id="voiceDocsTitle">自定义 ASR 配置说明</h2>
+    </div>
+    <div class="modal-doc-body">
+      <p class="modal-text">在「自定义配置」中粘贴 JSON 数组，数组里的每个对象表示一个语音供应商。导入后会显示在「供应商」下拉里；同一 <code>id</code> 再次导入会覆盖旧配置。配置只写服务参数；需要在地址或参数里引用凭据时用 <code>{{key}}</code> 占位，真实值填在卡片上方的 API Key 输入框（内置注入见下方「变量」）。</p>
+
+      <h3>顶层结构</h3>
+      <p class="modal-text">必须是数组 <code>[ ... ]</code>，每项一个对象。下面的字段中，<code>id</code>、<code>kind</code>、<code>endpoint</code> 必填，其余选填。</p>
+      <pre class="modal-code">[
+  {
+    "id": "my-asr",
+    "label": "我的语音识别",
+    "kind": "multipart",
+    "endpoint": "https://asr.example.com/v1/audio/transcriptions"
+  }
+]</pre>
+
+      <h3>通用字段</h3>
+      <ul class="doc-list">
+        <li><code>id</code>：服务唯一标识，2–32 位，只能以字母或数字开头，可含字母、数字、<code>_</code>、<code>-</code>；不能占用内置的 <code>deepseek</code>、<code>openai</code>。</li>
+        <li><code>label</code>：下拉里显示的名称，最长 40 个字符；省略时显示 <code>id</code>。</li>
+        <li><code>kind</code>：传输方式，只能是 <code>"multipart"</code>（录完一次性上传）或 <code>"azure-ws"</code>（WebSocket 流式，Azure Speech 协议）。</li>
+        <li><code>endpoint</code>：完整 API 地址。<code>multipart</code> 仅接受 <code>http://</code> / <code>https://</code>；<code>azure-ws</code> 仅接受 <code>ws://</code> / <code>wss://</code>。本机或内网地址可用明文协议；其它地址建议使用 <code>https://</code> / <code>wss://</code>，明文地址会以明文发送 API Key。</li>
+        <li>凭据用变量占位：需要在地址或参数里引用 API Key 时写 <code>{{key}}</code>，值取自卡片上方的 API Key 输入框（按供应商分别保存在本机）；不要填写真实 Key，也不要写 <code>key</code> 字段（导入时会被丢弃并提示）。</li>
+      </ul>
+
+      <h3>变量</h3>
+      <ul class="doc-list">
+        <li><code>{{key}}</code>：当前服务的 API Key，取自卡片上方输入框；可用于 <code>endpoint</code>（两类服务都支持）与 <code>azure-ws</code> 的 <code>params</code> 值，出现在地址里会自动 URL 编码。</li>
+        <li><code>{{conn}}</code>：本次连接 ID；<code>{{rand}}</code>：随机 32 位十六进制；两者仅用于 <code>azure-ws</code> 的 <code>params</code> 值。</li>
+        <li>内置注入照常生效：<code>multipart</code> 自动带 <code>Authorization: Bearer &lt;API Key&gt;</code>；<code>azure-ws</code> 连接自动追加 <code>language</code>、<code>format</code> 与 <code>X-ConnectionId</code>，配了 <code>auth</code> 时再把 API Key 放进 <code>auth.param</code> 指定的查询参数；其它位置用 <code>{{key}}</code> 自行占位。</li>
+      </ul>
+
+      <h3>multipart（整段上传）</h3>
+      <ul class="doc-list">
+        <li><code>model</code>：随表单一起提交的模型名，可选。</li>
+        <li><code>maxBytes</code>：音频大小上限（字节），默认 8 MB（8388608），最小 1024。</li>
+        <li>请求方式：<code>POST endpoint</code>（<code>endpoint</code> 里的 <code>{{key}}</code> 会替换为 URL 编码后的 API Key），请求头 <code>Authorization: Bearer &lt;API Key&gt;</code>，<code>multipart/form-data</code> 中包含 <code>file</code>（16 kHz 单声道 WAV）以及可选的 <code>model</code>。</li>
+        <li>返回格式：JSON 对象，需包含字符串字段 <code>text</code>（识别结果）；其它字段会被忽略。</li>
+      </ul>
+      <pre class="modal-code">[
+  {
+    "id": "my-asr",
+    "label": "我的语音识别",
+    "kind": "multipart",
+    "endpoint": "https://asr.example.com/v1/audio/transcriptions",
+    "model": "whisper-1",
+    "maxBytes": 8388608
+  }
+]</pre>
+      <p class="modal-text">若服务要求把 Key 放在查询参数里，写成 <code>"endpoint": "https://asr.example.com/v1/audio/transcriptions?api_key={{key}}"</code> 即可，Key 仍在上方输入框填写（请求头仍会自动带 <code>Authorization: Bearer &lt;API Key&gt;</code>）。</p>
+
+      <h3>azure-ws（流式识别）</h3>
+      <ul class="doc-list">
+        <li><code>language</code>：识别语言，默认 <code>zh-CN</code>。</li>
+        <li><code>format</code>：结果详略，默认 <code>simple</code>。</li>
+        <li><code>auth</code>：把凭据放进连接查询参数（<code>mode</code> 仅支持 <code>"query"</code>），例如 <code>{"mode":"query","param":"Ocp-Apim-Subscription-Key"}</code>；<code>param</code> 的值取自卡片上方的 API Key 输入框。也可以不写 <code>auth</code>，直接在 <code>params</code> 里用 <code>{{key}}</code>。</li>
+        <li><code>params</code>：附加查询参数对象，键和值都会进行 URL 编码；<code>X-ConnectionId</code> 已自动追加，无需重复填写；值支持 <code>{{conn}}</code>（与自动追加的 <code>X-ConnectionId</code> 同一个值）、<code>{{rand}}</code>（随机 32 位十六进制）与 <code>{{key}}</code>（API Key）。</li>
+        <li>按 Azure Speech WebSocket 协议连接并发送 16 kHz 单声道 PCM 音频，从 <code>speech.phrase</code> 的 <code>DisplayText</code> 取识别结果；端点需要兼容该协议。</li>
+      </ul>
+      <pre class="modal-code">[
+  {
+    "id": "my-azure",
+    "label": "我的流式语音",
+    "kind": "azure-ws",
+    "endpoint": "wss://speech.example.com/stt",
+    "auth": { "mode": "query", "param": "Ocp-Apim-Subscription-Key" },
+    "params": { "X-Request-Id": "{{rand}}", "X-Session": "{{conn}}" }
+  }
+]</pre>
+
+      <h3>导入规则与注意事项</h3>
+      <ul class="doc-list">
+        <li>导入时逐项校验：不合法条目会被跳过，状态栏会提示跳过数量；全部不合法时提示「没有可导入的条目」。</li>
+        <li>未写进 JSON 的字段不会沿用已导入的项；同 <code>id</code> 重新导入会整体替换该项，若端点或鉴权位置变化，已保存的 API Key 会被清除，需要重新填写。导入项在下拉里标注「（导入）」，与内置服务区分。</li>
+        <li>未知字段与凭据字段（如 <code>key</code>）会被丢弃；JSON 只承载配置，不能写自定义解析脚本；<code>multipart</code> 响应固定读取 <code>text</code> 字段。</li>
+        <li>服务端点需要能被浏览器访问并允许扩展请求；请只导入你信任的服务，密钥仅保存在本机。</li>
+      </ul>
+    </div>
+    <div class="modal-actions">
+      <button type="button" id="voiceDocsCopy">复制给AI</button>
+      <button type="button" class="primary" id="voiceDocsClose">知道了</button>
+    </div>
+  </div>
+</div>
 </div>
 
 <script src="ui-select.js"></script>
@@ -1876,7 +2467,9 @@
 <script src="browser-info.js"></script>
 <script src="engines.js"></script>
 <script src="keys.js"></script>
+<script src="services.js"></script>
 <script src="voice.js"></script>
+<script src="card-flow.js"></script>
 <script src="prism-options.js"></script>
 </body>
 </html>

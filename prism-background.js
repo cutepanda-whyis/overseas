@@ -8,13 +8,23 @@
   try {
     if (typeof OverseasKeys === 'undefined' && typeof importScripts === 'function') importScripts('keys.js');
   } catch (e) { /* 存储/脚本不可用时读取侧会按未配置处理 */ }
+  // AI 服务配置归一（asrConfig / webFetchConfig 为唯一真源）
+  try {
+    if (typeof OverseasServices === 'undefined' && typeof importScripts === 'function') importScripts('services.js');
+  } catch (e) { /* 脚本缺失时读取侧仍有本地回退 */ }
+  // 去重公共模块：差异选源与搜索去重共用同一套归一化 / 3-gram / Jaccard
+  try {
+    if (typeof OverseasDedupe === 'undefined' && typeof importScripts === 'function') importScripts('dedupe.js');
+  } catch (e) { /* 脚本缺失时选源会按空结果降级 */ }
 
-  // 配置分四层存储，边界对应信息架构里的「顶级项」：
-  //   providerKeys    —— 密钥表，按「服务商 × 功能」分格；功能之间不共用、不借用。
-  //   aiConfig        —— 全局模型接口（供应商/地址/模型）。**所有** AI 功能共用，
-  //                      以后新增的 AI 功能直接读它，不要再各自复制一份模型配置。
-  //   prismConfig     —— Prism 这个功能自己的开关与生成参数。
-  //   prismDeepConfig —— Prism 的联网抓取服务（独立外部依赖，换搜索服务只动这里）。
+  // 配置分层：AI 板块统一持有服务，功能只引用服务、自己只存开关与参数。
+  //   providerKeys     —— 密钥表，按「服务商 × 功能」分格；功能之间不共用、不借用。
+  //   aiConfig         —— 通用模型（供应商/地址/模型），供各功能按需引用；优先级由引用它的功能决定。
+  //   aiDecisionConfig —— Decision 模型。
+  //   asrConfig        —— ASR 服务：{ provider }，供语音输入等功能引用。
+  //   webFetchConfig   —— Web Fetch 服务：{ provider }，供深度概览等需要读取网页的功能引用。
+  //   prismConfig      —— Prism 功能的开关与生成参数。
+  //   prismDeepConfig  —— 深度概览功能自己的开关与参数（deepEnabled / deepCount），不含抓取服务配置。
   var AI_DEFAULTS = {
     // 默认供应商 DeepSeek：用户填 Key 即可用
     provider: 'deepseek',
@@ -23,8 +33,11 @@
     model: 'deepseek-flash'
   };
   var BASE_DEFAULTS = {
+    // Prism 不设总开关：enabled 为 AI 概览开关，极速验证 / 搜索去重各自独立
     enabled: false,
-    maxPoints: 6
+    maxPoints: 6,
+    qvEnabled: true,
+    dedupeEnabled: true
   };
   // 抓取服务的接口不统一（路径、鉴权、返回结构、超时都不同），
   // 所以按供应商各自适配，不开放自定义端点。
@@ -44,14 +57,17 @@
   };
   var DEEP_DEFAULTS = {
     deepEnabled: false,
-    fetchProvider: 'deepseek',
     deepCount: 3
   };
-  var AI_KEYS = ['provider', 'endpoint', 'key', 'model'];
-  var BASE_KEYS = ['enabled', 'maxPoints'];
-  var DEEP_KEYS = ['deepEnabled', 'fetchProvider', 'fetchKey', 'anysearchKey', 'deepCount'];
+  // Decision 模型：TypeSafe 主导的 System One 接口规范；极速验证优先使用它，不可用时退回通用模型
+  var DECISION_DEFAULTS = { provider: 'typesafe', endpoint: '', model: '' };
+  var DECISION_PROVIDERS = {
+    typesafe: { label: 'TypeSafe', endpoint: 'https://api.typesafe.ai/v1/systemone', models: ['jev-latest', 'jev-preview', 'jev-1.13.0'] },
+    startlux: { label: 'StartLux', endpoint: 'https://decision.startlux.com/v1/systemone', models: ['startlux-decision-27b-autothink'] }
+  };
+  var BASE_KEYS = ['enabled', 'maxPoints', 'qvEnabled', 'dedupeEnabled'];
   // 请求时限（毫秒）：没有上限时，按钮禁用态与卡片的加载态会无限等待
-  var TIMEOUTS = { model: 45000, models: 15000 };
+  var TIMEOUTS = { model: 45000, models: 15000, verifyDecision: 8000, verifyModel: 15000 };
 
   // 本地或内网部署的模型服务（LM Studio / Ollama 等）通常不设 Key：环回地址、私网 IP、
   // Tailscale 网段、mDNS 域名与容器 / 局域网短名都按本地处理，不强制要求 Key。
@@ -69,7 +85,7 @@
   }
 
   function keyOptionalEndpoint(endpoint, provider) {
-    if (provider === 'lmstudio') return true;
+    if (provider === 'lmstudio' || provider === 'ollama') return true;
     try { return localHost(new URL(String(endpoint || '').trim()).hostname); } catch (e) { return false; }
   }
 
@@ -86,98 +102,45 @@
     return out;
   }
 
-  // 归一化：分离读取 + 旧版扁平 prismConfig 一次性迁移。
-  // v5.2.7 及以前的 prismConfig 里混着模型字段，这里搬到 aiConfig，persist 非空时回写。
-  function normalizeConfig(snapshot, persist) {
-    var legacy = snapshot.prismConfig || {};
-    var hasLegacyAI = AI_KEYS.some(function (k) { return legacy[k] !== undefined; });
-    var hasLegacyDeep = DEEP_KEYS.some(function (k) { return legacy[k] !== undefined; });
-    var keys = OverseasKeys.migrate(snapshot);
+  // 归一化：把分层存储读成调用方使用的扁平视图
+  // （AI 模型字段 + 功能开关 / 参数 + 服务选择引用 + 密钥表）。
+  // 只读当前结构：aiConfig / aiDecisionConfig / asrConfig / webFetchConfig /
+  // prismConfig / prismDeepConfig / providerKeys。
+  function normalizeConfig(snapshot) {
+    var snap = snapshot || {};
+    var table = OverseasKeys.normalize(snap.providerKeys);
 
-    var ai = Object.assign({}, AI_DEFAULTS, pick(legacy, AI_KEYS), snapshot.aiConfig || {});
+    var ai = Object.assign({}, AI_DEFAULTS, pick(snap.aiConfig || {}, ['provider', 'endpoint', 'model']));
     // 模型 Key 只从密钥表的 model 格取，不落回 aiConfig.key
-    ai.key = OverseasKeys.get(keys.table, 'model', ai.provider);
-    var base = Object.assign({}, BASE_DEFAULTS, pick(legacy, BASE_KEYS));
+    ai.key = OverseasKeys.get(table, 'model', ai.provider);
+    var decision = Object.assign({}, DECISION_DEFAULTS, pick(snap.aiDecisionConfig || {}, ['provider', 'endpoint', 'model']));
+    decision.key = OverseasKeys.get(table, 'decision', decision.provider);
+    var base = Object.assign({}, BASE_DEFAULTS, pick(snap.prismConfig || {}, BASE_KEYS));
+    var deep = Object.assign({}, DEEP_DEFAULTS, pick(snap.prismDeepConfig || {}, ['deepEnabled', 'deepCount']));
 
-    var deep;
-    if (snapshot.prismDeepConfig) {
-      deep = Object.assign({}, DEEP_DEFAULTS, snapshot.prismDeepConfig);
-    } else if (hasLegacyDeep) {
-      deep = Object.assign({}, DEEP_DEFAULTS, pick(legacy, DEEP_KEYS));
-    } else {
-      deep = Object.assign({}, DEEP_DEFAULTS);
-    }
-    // 抓取 Key 不在功能配置里出现，只在密钥表的 fetch 格
-    delete deep.fetchKey;
-    delete deep.anysearchKey;
+    var fetchProvider = typeof OverseasServices !== 'undefined'
+      ? OverseasServices.fetchOf(snap)
+      : (FETCH_PROVIDERS[(snap.webFetchConfig || {}).provider] ? snap.webFetchConfig.provider : 'anysearch');
+    var asrProvider = typeof OverseasServices !== 'undefined'
+      ? OverseasServices.asrOf(snap)
+      : ((snap.asrConfig && snap.asrConfig.provider) || 'deepseek');
 
-    if (persist && (hasLegacyAI || hasLegacyDeep || keys.seeded)) {
-      var toWrite = { prismConfig: base, providerKeys: keys.table };
-      toWrite.aiConfig = pick(ai, ['provider', 'endpoint', 'model']);
-      if (snapshot.prismDeepConfig !== undefined || hasLegacyDeep) {
-        toWrite.prismDeepConfig = pick(deep, ['deepEnabled', 'fetchProvider', 'deepCount']);
-      }
-      persist(toWrite);
-    }
-    // 合并返回：调用方仍按扁平字段读（cfg.model / cfg.deepEnabled …），无需改动
-    return Object.assign({}, ai, base, deep, { keys: keys.table });
-  }
-
-  // v5.3.2 之前存储键叫 siConfig / siDeepConfig（功能旧名 Search Intelligence）。
-  // 这里一次性搬到 prism* 并删掉旧键；读取时仍回退旧键，保证迁移未完成也不会丢配置。
-  var LEGACY_KEYS = ['siConfig', 'siDeepConfig'];
-  var READ_KEYS = ['aiConfig', 'prismConfig', 'prismDeepConfig', 'providerKeys'].concat(LEGACY_KEYS);
-
-  function withLegacy(res) {
-    // 新旧键可能同时存在，且新键可能只是部分字段；逐字段合并才能让各读取端一致。
-    if (res.prismConfig !== undefined || res.siConfig !== undefined) {
-      res.prismConfig = Object.assign({}, res.siConfig || {}, res.prismConfig || {});
-    }
-    if (res.prismDeepConfig !== undefined || res.siDeepConfig !== undefined) {
-      res.prismDeepConfig = Object.assign({}, res.siDeepConfig || {}, res.prismDeepConfig || {});
-    }
-    return res;
-  }
-
-  var migrating = null;
-  function migrateStorage() {
-    // 同一时刻只跑一次：后台被事件反复唤醒时，多次并发迁移会重复写入
-    if (migrating) return migrating;
-    migrating = new Promise(function (done) {
-      function finish(ok) { migrating = null; done(ok); }
-      chrome.storage.local.get(READ_KEYS, function (res) {
-        if (chrome.runtime.lastError) { finish(false); return; }
-        var upd = {};
-        if (res.siConfig !== undefined) {
-          upd.prismConfig = Object.assign({}, res.siConfig, res.prismConfig || {});
-        }
-        if (res.siDeepConfig !== undefined) {
-          upd.prismDeepConfig = Object.assign({}, res.siDeepConfig, res.prismDeepConfig || {});
-        }
-        if (!Object.keys(upd).length) { finish(true); return; }
-        chrome.storage.local.set(upd, function () {
-          // 写入失败时保留旧键，下一轮启动仍可恢复，不能先删唯一副本。
-          if (chrome.runtime.lastError) { finish(false); return; }
-          chrome.storage.local.remove(LEGACY_KEYS, function () { finish(!chrome.runtime.lastError); });
-        });
-      });
+    // 合并返回：调用方仍按扁平字段读（cfg.model / cfg.deepEnabled / cfg.fetchProvider …）
+    return Object.assign({}, ai, base, deep, {
+      fetchProvider: fetchProvider,
+      asrProvider: asrProvider,
+      decision: decision,
+      keys: table
     });
-    return migrating;
   }
+
+  var READ_KEYS = ['aiConfig', 'aiDecisionConfig', 'asrConfig', 'webFetchConfig', 'prismConfig', 'prismDeepConfig', 'voiceConfig', 'providerKeys'];
 
   function getConfig(cb) {
     chrome.storage.local.get(READ_KEYS, function (res) {
-      cb(normalizeConfig(withLegacy(res || {}), function (toWrite) {
-        chrome.storage.local.set(toWrite, function () { void chrome.runtime.lastError; });
-      }));
+      cb(normalizeConfig(res || {}));
     });
   }
-
-  // service worker 启动即迁移，早于任何一次生成请求
-  try {
-    var migration = migrateStorage();
-    if (migration && migration.catch) migration.catch(function () {});
-  } catch (e) { /* 存储不可用时静默，读取侧仍有回退 */ }
 
   // 用户语言指令：来自 Bing 搜索设置（content 端检测，经 prism:generate 传入）。
   // 措辞原则（用户明确要求慎重，避免误杀/强行转换）：
@@ -185,8 +148,39 @@
   //  - 专有名词/术语/代码/命令/URL/引用保留原文；
   //  - 内容本身更适合其他语言时允许切换；
   //  - 清晰准确 > 语言一致。
+  // 语言来自页面地址（Bing setlang）等外部输入，提示词里的语言名只由后台按标签推导：
+  // 标签必须是 BCP-47 形状（与 prism-content.js 的 LANG_NAMES / normalizeLangTag 保持一致，测试锁同步），
+  // 消息里的 name 字段不参与提示词，任何非语言文本都进不了系统提示。
+  var LANG_TAG_RE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+  var LANG_NAMES = {
+    'zh': '简体中文', 'zh-cn': '简体中文', 'zh-hans': '简体中文', 'zh-sg': '简体中文',
+    'zh-hant': '繁體中文', 'zh-tw': '繁體中文', 'zh-hk': '繁體中文(香港)',
+    'en': 'English', 'en-us': 'English', 'en-gb': 'English',
+    'ja': '日本語', 'ko': '한국어', 'fr': 'Français', 'de': 'Deutsch',
+    'es': 'Español', 'pt': 'Português', 'pt-br': 'Português (Brasil)',
+    'it': 'Italiano', 'ru': 'Русский', 'ar': 'العربية',
+    'th': 'ไทย', 'vi': 'Tiếng Việt', 'id': 'Bahasa Indonesia',
+    'de-at': 'Deutsch (Österreich)', 'fr-ca': 'Français (Canada)'
+  };
+  function normalizeLangTag(raw) {
+    var t = String(raw == null ? '' : raw).trim().replace(/_/g, '-');
+    if (!t || t.length > 35 || !LANG_TAG_RE.test(t)) return '';
+    return t;
+  }
+  function langNameOf(tag) {
+    var t = normalizeLangTag(tag);
+    if (!t) return '';
+    var key = t.toLowerCase();
+    return LANG_NAMES[key] || LANG_NAMES[key.split('-')[0]] || ('语言代码 ' + t);
+  }
+  function normalizeLang(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var tag = normalizeLangTag(raw.tag);
+    if (!tag) return null;
+    return { tag: tag, name: langNameOf(tag) };
+  }
   function languageRule(lang) {
-    var name = lang && lang.name ? String(lang.name) : '';
+    var name = lang ? langNameOf(lang.tag) : '';
     if (!name) {
       // 兜底：未拿到语言信息时维持旧行为（跟随查询语言）
       return '5. CRITICAL: 输出语言必须与查询语言完全一致。英文查询必须全英文输出，中文查询必须全中文输出。绝不要在英文查询下输出中文。';
@@ -240,8 +234,9 @@
       }
       return out;
     });
-    var langLine = (lang && lang.name)
-      ? '请默认用用户的搜索语言「' + lang.name + '」输出全部内容；专有名词、术语、代码等保留原文，不要强行翻译。'
+    var langName = lang ? langNameOf(lang.tag) : '';
+    var langLine = langName
+      ? '请默认用用户的搜索语言「' + langName + '」输出全部内容；专有名词、术语、代码等保留原文，不要强行翻译。'
       : '请用与查询「' + query + '」相同的语言输出全部内容。';
     return [
       '查询：' + query,
@@ -382,7 +377,7 @@
   // GET {base}/models：把 chat/completions 或 responses 去掉，拼 /models
   function modelsUrl(url) {
     var s = String(url || '').trim().replace(/\/+$/, '');
-    s = s.replace(/\/(chat\/completions|responses)$/i, '');
+    s = s.replace(/\/(chat\/completions|responses|systemone|decisions)$/i, '');
     return s + '/models';
   }
 
@@ -429,88 +424,16 @@
   }
 
   // ---------- 极速差异选源 ----------
-  // 目标：从 ≤10 条来源里挑出「差异较大」的 n 条，全程纯内存计算，无网络请求。
-  // 三道规则，由粗到细：
-  //   1) 域名去重——同一站点只留最早出现的一条（域名是最大的差异信号）；
-  //   2) 近似重复剔除——标题+摘要归一化后取字符 3-gram shingle 集合，
-  //      与任一已保留条目的 Jaccard 相似度 > 0.5 视为重复转载，丢弃；
-  //   3) 贪心最大-最小差异——候选多于 n 时，每步选与已选集合平均距离最大的那条。
-  function shingleSet(text, k) {
-    var t = String(text || '').toLowerCase().replace(/[^\u4e00-\u9fa5a-z0-9]+/g, '');
-    var set = {};
-    if (t.length < k) { if (t) set[t] = 1; return set; }
-    for (var i = 0; i + k <= t.length; i++) set[t.slice(i, i + k)] = 1;
-    return set;
-  }
-
-  function jaccard(a, b) {
-    var inter = 0, na = 0, nb = 0, key;
-    for (key in a) { na++; if (b[key]) inter++; }
-    for (key in b) nb++;
-    return (na + nb === 0) ? 0 : inter / (na + nb - inter);
-  }
-
-  function hostOf(url) {
-    try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return url; }
-  }
-
-  function selectDiverse(sources, n) {
-    var k = 3; // shingle 长度：中英文通吃的最小判别粒度
-    var sims = sources.map(function (s) {
-      return shingleSet(String(s.title || '') + String(s.snippet || ''), k);
-    });
-
-    // 规则 1：域名去重（保序取首个）
-    var seenHost = {};
-    var kept = [];
-    for (var i = 0; i < sources.length; i++) {
-      var h = hostOf(sources[i].url);
-      if (seenHost[h]) continue;
-      seenHost[h] = 1;
-      kept.push(i);
-    }
-
-    // 规则 2：近似重复剔除（与任一已保留条目 Jaccard > 0.5 即丢弃）
-    var pool = [];
-    for (var j = 0; j < kept.length; j++) {
-      var dup = false;
-      for (var m = 0; m < pool.length; m++) {
-        if (jaccard(sims[kept[j]], sims[pool[m]]) > 0.5) { dup = true; break; }
-      }
-      if (!dup) pool.push(kept[j]);
-    }
-
-    // 规则 3：贪心最大-最小差异（选平均 Jaccard 距离最大的）
-    var picked = [];
-    if (pool.length > n) {
-      picked.push(pool.shift());
-      while (picked.length < n && pool.length) {
-        var best = 0, bestDist = -1;
-        for (var c = 0; c < pool.length; c++) {
-          var sum = 0;
-          for (var p = 0; p < picked.length; p++) {
-            sum += 1 - jaccard(sims[pool[c]], sims[picked[p]]);
-          }
-          var dist = sum / picked.length;
-          if (dist > bestDist) { bestDist = dist; best = c; }
-        }
-        picked.push(pool.splice(best, 1)[0]);
-      }
-    } else {
-      picked = pool;
-    }
-
-    // 注意：不做凑数回填——差异选源的语义是「有几条差异页就抓几条」，
-    // 把规则 1/2 剔除的重复页塞回去违背选源初衷；不足时 deepCount 相应减少。
-    return picked;
-  }
+  // 实现统一在 dedupe.js（OverseasDedupe.selectDiverse），与搜索去重共用同一套 shingle/Jaccard：
+  // 域名去重 → 近似重复剔除（Jaccard > 0.5）→ 贪心最大-最小差异，纯内存计算、无网络请求。
+  var selectDiverse = OverseasDedupe.selectDiverse;
 
   // ---------- Fetch API：抓取单页正文 ----------
   // DeepSeek /v1/tools/fetch：服务端抓网页返回 Markdown，计费按成功调用次数。
-  // 抓取供应商：未知值一律回落 deepseek，避免旧配置炸掉
+  // 抓取供应商：未知值回落默认服务（AnySearch），避免旧配置炸掉
   function fetchProviderOf(cfg) {
     var k = String((cfg && cfg.fetchProvider) || '');
-    return FETCH_PROVIDERS[k] ? k : 'deepseek';
+    return FETCH_PROVIDERS[k] ? k : ((typeof OverseasServices !== 'undefined' && OverseasServices.DEFAULTS && OverseasServices.DEFAULTS.webFetch) || 'anysearch');
   }
 
   // 鉴权：AnySearch 允许匿名（不发送 Authorization）；DeepSeek 用抓取格里的 Key
@@ -555,7 +478,7 @@
     }).catch(function (err) {
       if (timer) clearTimeout(timer);
       // 匿名额度用尽时给一句能照着做的话
-      var msg = err && err.message ? err.message : String(err);
+      var msg = netErrorText(err);
       if (kind === 'anysearch' && !key && /HTTP 40[13]/.test(msg)) {
         msg = 'AnySearch 额度已用尽，请填写 API Key。';
       }
@@ -636,6 +559,15 @@
     });
   }
 
+  // fetch 在网络层失败时只给一句 Failed to fetch，看不出是地址、网络还是没授权；翻成能照着查的话
+  function netErrorText(err, fallback) {
+    var msg = err && err.message ? String(err.message) : String(err || '');
+    if (/^(Failed to fetch|NetworkError when attempting to fetch resource\.?|Load failed)$/i.test(msg.trim())) {
+      return '无法连接到接口，请检查 API 地址与网络，并确认已允许扩展访问该地址。';
+    }
+    return msg || (fallback || '');
+  }
+
   function callModel(config, messages, cb) {
     var kind = apiKind(config.endpoint);
     var payload = kind === 'responses'
@@ -643,12 +575,13 @@
       : { model: config.model, messages: messages, temperature: 0.2, stream: false };
     var headers = { 'Content-Type': 'application/json' };
     if (config.key) headers['Authorization'] = 'Bearer ' + config.key;
+    var timeoutMs = Number(config.timeoutMs) > 0 ? Number(config.timeoutMs) : TIMEOUTS.model;
 
     fetchWithTimeout(normalizeEndpoint(config.endpoint), {
       method: 'POST',
       headers: headers,
       body: JSON.stringify(payload)
-    }, TIMEOUTS.model, '模型请求超时').then(function (res) {
+    }, timeoutMs, '模型请求超时').then(function (res) {
       if (!res.ok) {
         return res.text().then(function (t) {
           throw new Error('HTTP ' + res.status + '：' + String(t || '').slice(0, 180));
@@ -660,7 +593,7 @@
       if (!content) throw new Error('模型未返回内容');
       cb(null, String(content));
     }).catch(function (err) {
-      cb(err && err.message ? err.message : String(err));
+      cb(netErrorText(err));
     });
   }
 
@@ -690,14 +623,246 @@
         cb(null, ids);
       })
       .catch(function (err) {
-        cb(err && err.message ? err.message : String(err));
+        cb(netErrorText(err));
       });
+  }
+
+  // ---------- Decision 模型（TypeSafe 主导的 System One 接口规范） ----------
+  // 本次适配 TypeSafe 与 StartLux：POST {endpoint}  body { model, state, questions }，Bearer Key
+  function systemOneUrl(url) {
+    var s = String(url || '').trim().replace(/\/+$/, '');
+    if (/\/systemone$/i.test(s) || /\/decisions$/i.test(s)) return s;
+    if (/\/v1$/i.test(s)) return s + '/systemone';
+    return s;
+  }
+
+  function callDecision(config, state, questions, cb) {
+    var url = systemOneUrl(config.endpoint);
+    var headers = { 'Content-Type': 'application/json' };
+    if (config.key) headers['Authorization'] = 'Bearer ' + config.key;
+    var timeoutMs = Number(config.timeoutMs) > 0 ? Number(config.timeoutMs) : TIMEOUTS.verifyDecision;
+    var payload = { model: config.model, state: state, questions: questions };
+    fetchWithTimeout(url, { method: 'POST', headers: headers, body: JSON.stringify(payload) }, timeoutMs, '决策模型请求超时')
+      .then(function (res) {
+        if (!res.ok) {
+          return res.text().then(function (t) { throw new Error('HTTP ' + res.status + '：' + String(t || '').slice(0, 180)); });
+        }
+        return res.json();
+      })
+      .then(function (data) {
+        if (!data || !data.answers || typeof data.answers !== 'object') throw new Error('决策模型未返回答案');
+        cb(null, data);
+      })
+      .catch(function (err) { cb(netErrorText(err)); });
+  }
+
+  // ---------- 极速验证（Prism 子功能） ----------
+  // 只用搜索结果标题与简介、依赖模型自身知识与客观物理规律，快速判定「存疑」；
+  // 极速验证自己决定优先级：Decision 模型优先，未配置或失败时退回通用模型（chat completions JSON）。
+  // 单页最多 50 条，只是安全上限；正常一页 10 条左右，验证只针对当前显示的这一页
+  var QUICK_VERIFY_MAX = 50;
+  var QUICK_VERIFY_TITLE_CAP = 160;
+  var QUICK_VERIFY_SNIPPET_CAP = 280;
+  var QUICK_VERIFY_THRESHOLD = 0.5;
+  var QUICK_VERIFY_RULES = [
+    '只依据你自身的知识、客观物理规律、数学与基本常识判断；不联网、不检索，也不假设存在未提供的外部证据。',
+    '仅当该结果的核心陈述在物理上不可能，或明显违背不可动摇的公认事实时，才判定为「存疑」（例如宣称「发热量为 0 的芯片」）。',
+    '拿不准、信息不足、存在合理解释、只是观点/预测/主观评价或营销话术时，一律不判定为存疑。',
+    '相对性、比较性、性能倍数类宣传（例如「相对友商性能提升 500%」）即使夸张，也不据此判为存疑。',
+    '只判断给出的标题和简介本身，不要因为标题夸张就判为存疑，也不要引用外部链接内容。'
+  ];
+
+  function quickVerifySystemPrompt() {
+    return [
+      '你是「极速验证」：只凭自身已有知识、按客观物理规律与公认常识，快速判断搜索结果是否明显失实。',
+      '严格只输出一个 JSON 对象，不要输出 Markdown 代码块，不要输出解释文字。',
+      'JSON 格式：{"suspect":[序号,...]}（序号从 0 开始，列出判定为「存疑」的结果；没有则输出 {"suspect":[]}）。',
+      '判定规则：',
+      '1. ' + QUICK_VERIFY_RULES[0],
+      '2. ' + QUICK_VERIFY_RULES[1],
+      '3. ' + QUICK_VERIFY_RULES[2],
+      '4. ' + QUICK_VERIFY_RULES[3],
+      '5. ' + QUICK_VERIFY_RULES[4]
+    ].join('\n');
+  }
+
+  function quickVerifyItemText(it, i) {
+    var title = smartTruncate(String(it.title || '').replace(/\s+/g, ' ').trim(), QUICK_VERIFY_TITLE_CAP);
+    var snippet = smartTruncate(String(it.snippet || '').replace(/\s+/g, ' ').trim(), QUICK_VERIFY_SNIPPET_CAP);
+    return { number: i, title: title, snippet: snippet || '（无简介）' };
+  }
+
+  function quickVerifyUserPrompt(items) {
+    var lines = items.map(function (it, i) {
+      var o = quickVerifyItemText(it, i);
+      return '[' + o.number + '] 标题：' + o.title + '\n简介：' + o.snippet;
+    });
+    return ['搜索结果列表（编号从 0 开始）：', '', lines.join('\n\n'), '', '请输出对以上结果的「极速验证」JSON。'].join('\n');
+  }
+
+  function quickVerifyDecisionState(items) {
+    return {
+      task: '极速验证：快速判断搜索结果是否明显违背客观物理规律或不可动摇的公认常识',
+      rules: QUICK_VERIFY_RULES,
+      results: items.map(function (it, i) {
+        var o = quickVerifyItemText(it, i);
+        return { index: o.number, title: o.title, snippet: o.snippet };
+      })
+    };
+  }
+
+  function quickVerifyDecisionQuestions(items) {
+    var q = {};
+    items.forEach(function (it, i) {
+      q['r' + i] = {
+        type: 'noul',
+        instructions: '第 [' + i + '] 条搜索结果是否应标记为「存疑」？只有明显违背客观物理规律或不可动摇的公认常识时才为 true；夸张宣传、比较性说法、主观评价或拿不准的内容一律为 false。'
+      };
+    });
+    return q;
+  }
+
+  function parseDecisionVerdicts(data, count) {
+    var ans = data && data.answers;
+    if (!ans || typeof ans !== 'object') return null;
+    var out = [];
+    for (var i = 0; i < count; i++) {
+      var a = ans['r' + i];
+      if (!a || typeof a !== 'object') return null;
+      var p = null;
+      if (typeof a.noul === 'number') p = a.noul;
+      else if (typeof a.yes === 'number') p = a.yes;
+      else if (typeof a.probability === 'number') p = a.probability;
+      else if (a.choice !== undefined) {
+        if (a.choice === 'suspect' || a.choice === 'true' || a.choice === 'yes') p = typeof a.confidence === 'number' ? a.confidence : 1;
+        else p = 0;
+      }
+      if (typeof p !== 'number' || isNaN(p)) return null;
+      if (p >= QUICK_VERIFY_THRESHOLD) out.push(i);
+    }
+    return out;
+  }
+
+  function parseVerifyVerdicts(raw, count) {
+    var text = String(raw || '').trim();
+    var obj = extractJson(raw);
+    var list = null;
+    if (obj && Array.isArray(obj.suspect)) list = obj.suspect;
+    else if (Array.isArray(obj)) list = obj;
+    else if (obj && Array.isArray(obj.results)) {
+      list = [];
+      obj.results.forEach(function (r) {
+        if (!r || typeof r !== 'object') return;
+        var bad = r.suspect === true || r.suspect === 1 || r.verdict === '存疑' || r.verdict === 'suspect' || r.verdict === 'false' || r.verdict === '假';
+        var idx = typeof r.index === 'number' ? r.index : (typeof r.i === 'number' ? r.i : (typeof r.id === 'number' ? r.id : NaN));
+        if (bad && isFinite(idx)) list.push(idx);
+      });
+    }
+    if (!list) {
+      var m = text.match(/\[[\s\S]*\]/);
+      if (m) { try { var arr = JSON.parse(m[0]); if (Array.isArray(arr)) list = arr; } catch (e) {} }
+    }
+    if (!list) return null;
+    var out = [];
+    list.forEach(function (n) {
+      if (typeof n === 'string' && /^\d+$/.test(n.trim())) n = parseInt(n.trim(), 10);
+      if (typeof n === 'number' && Math.floor(n) === n && n >= 0 && n < count && out.indexOf(n) < 0) out.push(n);
+    });
+    out.sort(function (a, b) { return a - b; });
+    return out;
+  }
+
+  function verifyModelCandidates(cfg) {
+    var out = [];
+    var d = cfg && cfg.decision;
+    if (d && DECISION_PROVIDERS[d.provider] && d.endpoint && d.model
+        && (d.key || keyOptionalEndpoint(d.endpoint, d.provider))) {
+      out.push({
+        source: 'decision',
+        kind: 'decision',
+        config: { provider: d.provider, endpoint: d.endpoint, model: d.model, key: d.key || '', timeoutMs: TIMEOUTS.verifyDecision }
+      });
+    }
+    if (cfg && !modelConfigProblem(cfg)) {
+      out.push({
+        source: 'model',
+        kind: 'chat',
+        config: { provider: cfg.provider, endpoint: cfg.endpoint, model: cfg.model, key: cfg.key || '', timeoutMs: TIMEOUTS.verifyModel }
+      });
+    }
+    return out;
+  }
+
+  function runQuickVerify(cfg, items, callFn, decisionFn, done) {
+    var candidates = verifyModelCandidates(cfg);
+    if (!candidates.length) { done('请先在设置中配置通用模型'); return; }
+    var chatMessages = null;
+    var decState = null;
+    var decQuestions = null;
+    var idx = 0;
+    var lastErr = '极速验证失败';
+    function next() {
+      if (idx >= candidates.length) { done(lastErr); return; }
+      var cand = candidates[idx++];
+      if (cand.kind === 'decision') {
+        if (!decState) {
+          decState = quickVerifyDecisionState(items);
+          decQuestions = quickVerifyDecisionQuestions(items);
+        }
+        decisionFn(cand.config, decState, decQuestions, function (err, data) {
+          if (err) { lastErr = err; next(); return; }
+          var suspects = parseDecisionVerdicts(data, items.length);
+          if (!suspects) { lastErr = '决策模型返回格式无法解析'; next(); return; }
+          done(null, { suspects: suspects, source: 'decision', provider: cand.config.provider, model: cand.config.model });
+        });
+      } else {
+        if (!chatMessages) {
+          chatMessages = [
+            { role: 'system', content: quickVerifySystemPrompt() },
+            { role: 'user', content: quickVerifyUserPrompt(items) }
+          ];
+        }
+        callFn(cand.config, chatMessages, function (err, text) {
+          if (err) { lastErr = err; next(); return; }
+          var suspects = parseVerifyVerdicts(text, items.length);
+          if (!suspects) { lastErr = '验证结果无法解析'; next(); return; }
+          done(null, { suspects: suspects, source: 'model', provider: cand.config.provider, model: cand.config.model });
+        });
+      }
+    }
+    next();
   }
 
   // 只接受本扩展自己的页面与内容脚本；没有声明外部消息通道，这里是纵深防御
   function trustedSender(sender) {
     if (!sender || !sender.id || sender.id !== chrome.runtime.id) return false;
     return true;
+  }
+  /* 带自定义端点 / 凭据的消息（测试连接、拉模型、抓取测试）只允许扩展页面发起：
+     内容脚本即使被页面脚本影响，也不能借这些消息让后台向任意地址带 Key 发请求 */
+  function trustedPage(sender) {
+    return trustedSender(sender) && !sender.tab;
+  }
+
+  // 来源条目在边界统一成 {title,url,snippet}：缺字段 / null 不抛错，URL 只留 http(s)；条数与索引保持不变
+  function safeSourceUrl(raw) {
+    var s = String(raw || '').trim();
+    if (!s) return '';
+    try {
+      var u = new URL(s);
+      return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : '';
+    } catch (e) { return ''; }
+  }
+  function normalizeSources(list) {
+    if (!Array.isArray(list)) return [];
+    return list.slice(0, 10).map(function (it) {
+      it = it && typeof it === 'object' ? it : {};
+      return {
+        title: String(it.title || '').slice(0, 200),
+        url: safeSourceUrl(it.url),
+        snippet: String(it.snippet || '').slice(0, 400)
+      };
+    });
   }
 
   // 内容脚本只需要的最小开关，不回传密钥或完整配置
@@ -707,29 +872,53 @@
   }
 
   /* 配置与密钥只允许扩展可信上下文（后台 / 设置页 / 弹窗）直接读；
-     内容脚本改为经 prism:getConfig / ext:getConfig 取所需的开关布尔值 */
-  try {
-    if (chrome.storage && chrome.storage.local && typeof chrome.storage.local.setAccessLevel === 'function') {
-      var lockP = chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
-      if (lockP && typeof lockP.catch === 'function') lockP.catch(function () {});
+     内容脚本改为经 prism:getConfig / ext:getConfig 取所需的开关布尔值。
+     锁定失败不静默：记录原因（内容脚本本身不访问 chrome.storage，仍有多层隔离） */
+  function lockStorageForTrustedContexts() {
+    try {
+      if (!(chrome.storage && chrome.storage.local && typeof chrome.storage.local.setAccessLevel === 'function')) {
+        console.warn('[Overseas] storage.local.setAccessLevel 不可用，跳过存储访问级别锁定');
+        return;
+      }
+      var p = chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+      if (p && typeof p.then === 'function') {
+        p.then(function () {}, function (e) {
+          console.warn('[Overseas] 锁定 storage.local 访问级别失败：' + (e && e.message ? e.message : e));
+        });
+      }
+    } catch (e) {
+      console.warn('[Overseas] 锁定 storage.local 访问级别异常：' + (e && e.message ? e.message : e));
     }
-  } catch (e) {}
+  }
+  lockStorageForTrustedContexts();
 
-  /* 扩展搜索开关变更：后台推给各标签页的内容脚本（内容脚本不再监听 storage） */
+  /* 配置变更：后台推给各标签页的内容脚本（内容脚本不再监听 storage）。
+     extSearchConfig → Edge 商店注入开关；
+     prismConfig / prismDeepConfig → 设置页（独立标签页）改功能开关后，已打开的搜索结果页也能即时重渲染 */
   try {
     if (chrome.storage && chrome.storage.onChanged && chrome.storage.onChanged.addListener) {
       chrome.storage.onChanged.addListener(function (changes, area) {
-        if (area !== 'local' || !changes || !changes.extSearchConfig) return;
-        var cfg = contentExtConfig(changes.extSearchConfig.newValue);
+        if (area !== 'local' || !changes) return;
+        var hasExt = !!changes.extSearchConfig;
+        var hasPrism = !!(changes.prismConfig || changes.prismDeepConfig);
+        if (!hasExt && !hasPrism) return;
+        var cfg = hasExt ? contentExtConfig(changes.extSearchConfig.newValue) : null;
         try {
           if (!chrome.tabs || !chrome.tabs.query) return;
           chrome.tabs.query({}, function (tabs) {
             (tabs || []).forEach(function (t) {
               if (!t || t.id == null) return;
               try {
-                chrome.tabs.sendMessage(t.id, { type: 'ext:configChanged', config: cfg }, function () {
-                  void chrome.runtime.lastError;
-                });
+                if (hasExt) {
+                  chrome.tabs.sendMessage(t.id, { type: 'ext:configChanged', config: cfg }, function () {
+                    void chrome.runtime.lastError;
+                  });
+                }
+                if (hasPrism) {
+                  chrome.tabs.sendMessage(t.id, { type: 'prism:configChanged' }, function () {
+                    void chrome.runtime.lastError;
+                  });
+                }
               } catch (e) {}
             });
           });
@@ -743,10 +932,27 @@
     if (!trustedSender(sender)) return;
 
     if (msg.type === 'prism:getConfig') {
-      chrome.storage.local.get(['prismConfig', 'siConfig'], function (res) {
-        var cfg = Object.assign({}, (res && res.siConfig) || {}, (res && res.prismConfig) || {});
-        sendResponse({ enabled: !!cfg.enabled });
+      chrome.storage.local.get(['prismConfig'], function (res) {
+        var cfg = (res && res.prismConfig) || {};
+        sendResponse({ enabled: !!cfg.enabled, qvEnabled: cfg.qvEnabled !== false, dedupeEnabled: cfg.dedupeEnabled !== false });
       });
+      return true;
+    }
+
+    if (msg.type === 'decision:test') {
+      if (!trustedPage(sender)) return;
+      var dc = Object.assign({}, DECISION_DEFAULTS, msg.config || {});
+      var dProblem = !dc.endpoint ? '未填 API 地址' : (!dc.model ? '未填模型名称' : (!dc.key && !keyOptionalEndpoint(dc.endpoint, dc.provider) ? '未填 API Key' : ''));
+      if (dProblem) { sendResponse({ ok: false, error: dProblem }); return; }
+      callDecision({ provider: dc.provider, endpoint: dc.endpoint, model: dc.model, key: dc.key || '', timeoutMs: TIMEOUTS.verifyDecision },
+        { task: '连接测试' },
+        { ping: { type: 'noul', instructions: '这是一个连接测试，请回答 true。' } },
+        function (err, data) {
+          if (err) { sendResponse({ ok: false, error: err }); return; }
+          var a = data && data.answers && data.answers.ping;
+          var p = a && typeof a.noul === 'number' ? a.noul : null;
+          sendResponse({ ok: true, sample: p === null ? '决策模型已响应' : ('noul=' + p.toFixed(2)) });
+        });
       return true;
     }
 
@@ -758,6 +964,7 @@
     }
 
     if (msg.type === 'ai:listModels') {
+      if (!trustedPage(sender)) return;
       var lc = Object.assign({}, AI_DEFAULTS, msg.config || {});
       if (!lc.endpoint) { sendResponse({ ok: false, error: '未填 API 地址' }); return; }
       if (!lc.key && !keyOptionalEndpoint(lc.endpoint, lc.provider)) { sendResponse({ ok: false, error: '未填 API Key' }); return; }
@@ -769,6 +976,7 @@
     }
 
     if (msg.type === 'prism:test') {
+      if (!trustedPage(sender)) return;
       var cfg = Object.assign({}, AI_DEFAULTS, msg.config || {});
       var cfgProblem = modelConfigProblem(cfg);
       if (cfgProblem) { sendResponse({ ok: false, error: cfgProblem }); return; }
@@ -783,6 +991,7 @@
 
     // 抓取服务的连通性测试：抓一个固定页面，验证端点与凭据（按一次成功调用计费）
     if (msg.type === 'prism:testFetch') {
+      if (!trustedPage(sender)) return;
       var testProvider = msg.provider === 'anysearch' ? 'anysearch' : 'deepseek';
       var testKey = typeof msg.key === 'string' ? msg.key.trim() : '';
       if (testProvider === 'deepseek' && !testKey) {
@@ -798,18 +1007,33 @@
       return true;
     }
 
+    if (msg.type === 'prism:quickVerify') {
+      getConfig(function (cfg) {
+        // 极速验证是独立功能，不依赖 AI 概览开关
+        if (cfg.qvEnabled === false) { sendResponse({ ok: false, error: 'disabled' }); return; }
+        var items = Array.isArray(msg.items) ? msg.items.slice(0, QUICK_VERIFY_MAX).map(function (it) {
+          it = it && typeof it === 'object' ? it : {};
+          return { title: String(it.title || '').slice(0, 200), snippet: String(it.snippet || '').slice(0, 400) };
+        }) : [];
+        if (!items.length) { sendResponse({ ok: false, error: '没有可验证的结果' }); return; }
+        runQuickVerify(cfg, items, callModel, callDecision, function (err, out) {
+          if (err) { sendResponse({ ok: false, error: err }); return; }
+          sendResponse({ ok: true, suspects: out.suspects, source: out.source, provider: out.provider, model: out.model });
+        });
+      });
+      return true;
+    }
+
     if (msg.type === 'prism:generate') {
       getConfig(function (cfg) {
         if (!cfg.enabled) { sendResponse({ ok: false, error: 'disabled' }); return; }
         var problem = modelConfigProblem(cfg);
-        if (problem) { sendResponse({ ok: false, error: '请先在设置中配置模型接口' }); return; }
+        if (problem) { sendResponse({ ok: false, error: '请先在设置中配置通用模型' }); return; }
         var query = String(msg.query || '').trim();
-        var sources = Array.isArray(msg.sources) ? msg.sources.slice(0, 10) : [];
+        var sources = normalizeSources(msg.sources);
         if (!query) { sendResponse({ ok: false, error: '未获取查询词' }); return; }
-        // 用户语言（Bing 搜索设置，content 端检测）：只透传 tag/name，防脏数据
-        var lang = (msg.lang && msg.lang.name)
-          ? { tag: String(msg.lang.tag || ''), name: String(msg.lang.name).slice(0, 40) }
-          : null;
+        // 用户语言（Bing 搜索设置，content 端检测）：标签与显示名在边界统一校验
+        var lang = normalizeLang(msg.lang);
 
         deepFetchSources(cfg, sources, function (sources2, deepCount, deepNote) {
           generateOverview(cfg, query, sources2, callModel, function (err, answer, meta) {
@@ -832,8 +1056,21 @@
   if (typeof globalThis !== 'undefined') {
     globalThis.__prism = {
       AI_DEFAULTS: AI_DEFAULTS,
-      withLegacy: withLegacy,
-      migrateStorage: migrateStorage,
+      DECISION_DEFAULTS: DECISION_DEFAULTS,
+      DECISION_PROVIDERS: DECISION_PROVIDERS,
+      QUICK_VERIFY_MAX: QUICK_VERIFY_MAX,
+      QUICK_VERIFY_THRESHOLD: QUICK_VERIFY_THRESHOLD,
+      netErrorText: netErrorText,
+      systemOneUrl: systemOneUrl,
+      callDecision: callDecision,
+      quickVerifySystemPrompt: quickVerifySystemPrompt,
+      quickVerifyUserPrompt: quickVerifyUserPrompt,
+      quickVerifyDecisionState: quickVerifyDecisionState,
+      quickVerifyDecisionQuestions: quickVerifyDecisionQuestions,
+      parseDecisionVerdicts: parseDecisionVerdicts,
+      parseVerifyVerdicts: parseVerifyVerdicts,
+      verifyModelCandidates: verifyModelCandidates,
+      runQuickVerify: runQuickVerify,
       apiKind: apiKind,
       fetchProviderOf: fetchProviderOf,
       fetchKeyOf: fetchKeyOf,
@@ -848,6 +1085,14 @@
       normalizeConfig: normalizeConfig,
       getConfig: getConfig,
       systemPrompt: systemPrompt,
+      languageRule: languageRule,
+      normalizeLangTag: normalizeLangTag,
+      langNameOf: langNameOf,
+      normalizeLang: normalizeLang,
+      safeSourceUrl: safeSourceUrl,
+      normalizeSources: normalizeSources,
+      trustedSender: trustedSender,
+      trustedPage: trustedPage,
       userPrompt: userPrompt,
       buildUserPrompt: buildUserPrompt,
       smartTruncate: smartTruncate,
@@ -857,9 +1102,7 @@
       generateOverview: generateOverview,
       parseAnswer: parseAnswer,
       normalizeEndpoint: normalizeEndpoint,
-      shingleSet: shingleSet,
-      jaccard: jaccard,
-      hostOf: hostOf,
+      dedupe: OverseasDedupe,
       selectDiverse: selectDiverse,
       callFetch: callFetch,
       deepFetchSources: deepFetchSources,
